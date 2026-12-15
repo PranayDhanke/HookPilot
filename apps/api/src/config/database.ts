@@ -1,17 +1,23 @@
 import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { config } from "./config";
 import { logger } from "../lib/logger";
+import * as schema from "../lib/schema";
 
 const MAX_RETRIES = 10;
 const INITIAL_RETRY_DELAY_MS = 1000;
 const MAX_RETRY_DELAY_MS = 30000;
 
+// Keep one shared pool for Drizzle queries and the connection lifecycle below.
 const pool = new Pool({
   connectionString: config.postgresUrl,
   max: 10,
   connectionTimeoutMillis: 5000,
   idleTimeoutMillis: 45000,
 });
+
+// Export the typed Drizzle client so application code can query the declared schema.
+export const db = drizzle(pool, { schema });
 
 let listenersRegistered = false;
 

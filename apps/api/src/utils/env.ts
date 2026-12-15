@@ -16,6 +16,8 @@ const envSchema = z.object({
 
   REDIS_URL: z.string().startsWith("redis"),
 
+  JWT_SECRET: z.jwt()
+
 });
 
 export const env = envSchema.parse(process.env);

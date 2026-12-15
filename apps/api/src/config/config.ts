@@ -12,5 +12,6 @@ export const config = {
 
   redisUrl: env.REDIS_URL,
 
+  JWT_SECRET: env.JWT_SECRET  
 
 };
