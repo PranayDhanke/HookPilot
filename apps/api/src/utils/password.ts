@@ -1,22 +1,15 @@
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import bcrypt from "bcrypt";
 
-const scrypt = promisify(scryptCallback);
+//number of rounds for the hasing
+const salt_ronds = 16;
 
 // Store algorithm, salt, and derived key together so hashes can be verified later.
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16);
-  const key = (await scrypt(password, salt, 64)) as Buffer;
-  return `scrypt$${salt.toString("hex")}$${key.toString("hex")}`;
+//function to create a hash
+export async function hashPassword(password: string) {
+  return await bcrypt.hash(password, salt_ronds);
 }
 
-export async function verifyPassword(password: string, encodedHash: string): Promise<boolean> {
-  const [algorithm, saltHex, keyHex] = encodedHash.split("$");
-  if (algorithm !== "scrypt" || !saltHex || !keyHex || !/^[0-9a-f]+$/i.test(saltHex) || !/^[0-9a-f]+$/i.test(keyHex)) {
-    return false;
-  }
-
-  const expectedKey = Buffer.from(keyHex, "hex");
-  const actualKey = (await scrypt(password, Buffer.from(saltHex, "hex"), expectedKey.length)) as Buffer;
-  return actualKey.length === expectedKey.length && timingSafeEqual(actualKey, expectedKey);
+//function to verify a hash
+export async function verifyPassword(password: string, encodedHash: string) {
+  return await bcrypt.compare(password, encodedHash);
 }

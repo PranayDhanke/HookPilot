@@ -16,7 +16,8 @@ const envSchema = z.object({
 
   REDIS_URL: z.string().startsWith("redis"),
 
-  JWT_SECRET: z.jwt()
+  // HMAC signing key, not a JWT token. Keep it long enough to resist guessing.
+  JWT_SECRET: z.string().min(32),
 
 });
 

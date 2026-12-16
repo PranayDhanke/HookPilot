@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+//schema to register a new user
 export const registerSchema = z.object({
   email: z.string().trim().email().max(320).transform((email) => email.toLowerCase()),
   password: z.string().min(8).max(128),

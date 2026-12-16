@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { signJWT, verifyJWT, type TokenPayload } from "../lib/jwt";
+import { verifyJWT, type TokenPayload } from "../lib/jwt";
 
 // Extend Express Request type
 declare global {
@@ -20,23 +20,31 @@ export const requireAuth = (
   const authHeader = req.headers.authorization;
 
   //check the header
-  if (!authHeader?.startsWith("Bearer")) {
+  const match = authHeader?.match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
     return res.status(401).json({
       message: "Missing or invalid authorization header",
     });
   }
 
-  //get the token from header
-  const token = authHeader.split(" ")[1];
-
-  if (!token) {
-    return res.status(401).json({
-      message: "failed to get the token from header",
-    });
-  }
-
   try {
-    req.user = verifyJWT(token);
+    //get the token from header
+    const token = match[1];
+    if (!token)
+      return res
+        .status(401)
+        .json({ success: false, message: "Missing bearer token" });
+
+    //verify the jwt
+    const payload = verifyJWT(token);
+    if (typeof payload.sub !== "string" || payload.sub.length === 0) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Invalid or expired token" });
+    }
+
+    //save user to req
+    req.user = payload;
     next();
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });
