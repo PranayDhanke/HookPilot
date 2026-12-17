@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "db:generate": "drizzle-kit generate --config=src/config/drizzle.ts",
+    "db:migrate": "tsx src/scripts/migrate.ts"
   },
   "author": "pranay dhanke",
   "license": "ISC",

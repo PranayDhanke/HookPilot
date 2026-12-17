@@ -18,6 +18,10 @@ export interface Account {
     id: string;
     name: string;
   }[];
+  activeEnvironment?: {
+    id: string;
+    name: string;
+  } | null;
 }
 
 //function for the keys
@@ -26,12 +30,54 @@ const ACCOUNT_TTL_SECONDS = 60 * 60;
 
 //save the account for the 1 hour using ttl
 export const saveAccount = async (account: Account) => {
+  // Keep the user's selection when refreshing the account cache. New accounts
+  // start in development; a stale selection falls back to development.
+  const cached = await redis.get(getKey(account.user.id));
+  let cachedSelection: Account["activeEnvironment"] = null;
+
+  if (cached) {
+    try {
+      cachedSelection =
+        (JSON.parse(cached) as Account).activeEnvironment ?? null;
+    } catch {
+      // Replace malformed cache data below.
+    }
+  }
+  const activeEnvironment =
+    account.activeEnvironment ??
+    account.environments.find((env) => env.id === cachedSelection?.id) ??
+    account.environments.find((env) => env.name === "development") ??
+    account.environments[0] ??
+    null;
+  const savedAccount = { ...account, activeEnvironment };
   await redis.set(
     getKey(account.user.id),
-    JSON.stringify(account),
+    JSON.stringify(savedAccount),
     "EX",
     ACCOUNT_TTL_SECONDS,
   );
+  return savedAccount;
+};
+
+//function to set new active env
+export const setActiveEnvironment = async (
+  id: string,
+  environmentId: string,
+): Promise<Account | null> => {
+  const account = await getOrAddAccount(id);
+  if (!account) return null;
+  const activeEnvironment = account.environments.find(
+    (environment) => environment.id === environmentId,
+  );
+  if (!activeEnvironment) return null;
+  const updated = { ...account, activeEnvironment };
+  await redis.set(
+    getKey(id),
+    JSON.stringify(updated),
+    "EX",
+    ACCOUNT_TTL_SECONDS,
+  );
+  return updated;
 };
 
 //invalide/ remove the account from the reud

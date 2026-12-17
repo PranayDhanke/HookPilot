@@ -22,7 +22,11 @@ export async function register(input: RegisterInput) {
 
   // Cache the same safe account context returned at login; never cache credentials.
   const accountContext = await findAccountByUserId(account.user.id);
-  if (accountContext) await saveAccount(accountContext);
+  const cachedAccount = accountContext ? await saveAccount(accountContext) : null;
 
-  return { ...account, token: signJWT(account.user.id) };
+  return {
+    ...account,
+    ...(cachedAccount ? { activeEnvironment: cachedAccount.activeEnvironment } : {}),
+    token: signJWT(account.user.id),
+  };
 }

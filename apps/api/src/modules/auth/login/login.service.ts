@@ -16,8 +16,8 @@ export async function login(input: LoginInput) {
   if (!account) return null;
 
   //save the user to the redis
-  await saveAccount(account);
+  const accountWithSelection = await saveAccount(account);
 
   //return the user
-  return { ...account, token: signJWT(user.id) };
+  return { ...accountWithSelection, token: signJWT(user.id) };
 }

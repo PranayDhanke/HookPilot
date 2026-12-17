@@ -80,7 +80,10 @@ export async function createAccount(input: {
       typeof error === "object" &&
       error !== null &&
       "code" in error &&
-      error.code === "23505"
+      error.code === "23505" &&
+      "constraint" in error &&
+      typeof error.constraint === "string" &&
+      error.constraint.includes("users_email")
     ) {
       throw new AppError(409, "An account with this email already exists", {
         code: "EMAIL_ALREADY_EXISTS",

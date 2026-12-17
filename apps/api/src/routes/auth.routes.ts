@@ -7,5 +7,4 @@ const authRouter = Router();
 // Authentication endpoints are wired here; each handler delegates to its module service.
 authRouter.post("/register", registerHandler);
 authRouter.post("/login", loginHandler);
-
 export default authRouter;

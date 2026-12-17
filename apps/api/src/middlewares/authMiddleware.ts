@@ -1,17 +1,19 @@
 import { NextFunction, Request, Response } from "express";
 import { verifyJWT, type TokenPayload } from "../lib/jwt";
+import { getOrAddAccount } from "../services/redis/account";
 
 // Extend Express Request type
 declare global {
   namespace Express {
     interface Request {
       user?: TokenPayload;
+      activeEnvironment?: { id: string; name: string } | null;
     }
   }
 }
 
 //creating the auth middlware to verify the clerk user and set the user id to the request
-export const requireAuth = (
+export const requireAuth = async (
   req: Request,
   res: Response,
   next: NextFunction,
@@ -45,6 +47,11 @@ export const requireAuth = (
 
     //save user to req
     req.user = payload;
+    const account = await getOrAddAccount(payload.sub);
+    if (!account) {
+      return res.status(401).json({ success: false, message: "Account not found" });
+    }
+    req.activeEnvironment = account.activeEnvironment ?? null;
     next();
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });

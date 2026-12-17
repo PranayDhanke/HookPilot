@@ -12,6 +12,7 @@ export const config = {
 
   redisUrl: env.REDIS_URL,
 
-  JWT_SECRET: env.JWT_SECRET  
+  JWT_SECRET: env.JWT_SECRET,
 
+  HMAC_SECRET: env.HMAC_SECRET,
 };
