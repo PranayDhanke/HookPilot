@@ -14,19 +14,23 @@ export const requestLogger = (
   res.on("finish", () => {
     //calculate the total time required to complete the request
     const duration = Date.now() - start;
+    const requestId = res.locals.requestId;
 
     //logging the request details 
     if (res.statusCode >= 500) {
       logger.error(
-        `${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`,
+        { requestId, method: req.method, path: req.path, statusCode: res.statusCode, durationMs: duration },
+        "HTTP request failed",
       );
     } else if (res.statusCode >= 400) {
       logger.warn(
-        `${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`,
+        { requestId, method: req.method, path: req.path, statusCode: res.statusCode, durationMs: duration },
+        "HTTP client error",
       );
     } else {
       logger.info(
-        `${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`,
+        { requestId, method: req.method, path: req.path, statusCode: res.statusCode, durationMs: duration },
+        "HTTP request completed",
       );
     }
   });

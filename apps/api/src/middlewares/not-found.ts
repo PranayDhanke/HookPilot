@@ -6,10 +6,10 @@ export const notFoundHandler = (
   res: Response
 ) => {
   return res.status(404).json({
-    success: false,
     error: {
       code: "ROUTE_NOT_FOUND",
       message: `Route ${req.originalUrl} not found`,
+      request_id: res.locals.requestId,
     },
   });
 };

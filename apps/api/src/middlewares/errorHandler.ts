@@ -11,6 +11,27 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction,
 ) => {
+  if ("type" in error && error.type === "entity.too.large") {
+    return res.status(413).json({
+      error: {
+        code: "PAYLOAD_TOO_LARGE",
+        message: "Request body exceeds the 10 MB limit.",
+        request_id: res.locals.requestId,
+      },
+    });
+  }
+  if ("type" in error && error.type === "entity.parse.failed") {
+    return res
+      .status(400)
+      .json({
+        error: {
+          code: "INVALID_JSON",
+          message: "Request body contains invalid JSON.",
+          request_id: res.locals.requestId,
+        },
+      });
+  }
+
   const dbInfo = getDatabaseError(error);
 
   if (dbInfo) {
@@ -31,9 +52,12 @@ export const errorHandler = (
   // duplicate email) are translated before reaching this middleware.
   if (error instanceof AppError) {
     return res.status(error.statusCode).json({
-      success: false,
-      code: error.code,
-      message: error.message,
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details === undefined ? {} : { details: error.details }),
+        request_id: res.locals.requestId,
+      },
     });
   }
 
@@ -45,8 +69,10 @@ export const errorHandler = (
   }
 
   return res.status(500).json({
-    success: false,
-    code: "INTERNAL_SERVER_ERROR",
-    message: "Internal server error",
+    error: {
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Internal server error",
+      request_id: res.locals.requestId,
+    },
   });
 };
