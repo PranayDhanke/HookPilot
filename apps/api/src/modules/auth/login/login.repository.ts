@@ -20,7 +20,7 @@ export function findUserByEmail(email: string) {
 }
 
 // Load the same workspace context returned when the account is created.
-export async function findAccountByUserId(id: string) {
+export async function findAccountByUserId(id: string, selectedWorkspaceId?: string) {
   //get the user
   const [user] = await db
     .select({
@@ -44,7 +44,9 @@ export async function findAccountByUserId(id: string) {
     .from(workspaceMembers)
     .innerJoin(workspaces, eq(workspaceMembers.workspaceId, workspaces.id))
     .where(eq(workspaceMembers.userId, id));
-  const membership = memberships[0];
+  const membership = selectedWorkspaceId
+    ? memberships.find((item) => item.id === selectedWorkspaceId)
+    : memberships[0];
   if (!membership)
     return { user, workspace: null, environments: [], memberships: [] };
 
@@ -68,4 +70,16 @@ export async function findAccountByUserId(id: string) {
       role,
     })),
   };
+}
+
+// Return every workspace membership for workspace switching and listing.
+export async function findWorkspacesByUserId(id: string) {
+  return db.select({
+    id: workspaces.id,
+    name: workspaces.name,
+    slug: workspaces.slug,
+    role: workspaceMembers.role,
+  }).from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaceMembers.workspaceId, workspaces.id))
+    .where(eq(workspaceMembers.userId, id));
 }
