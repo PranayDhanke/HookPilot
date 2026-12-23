@@ -17,7 +17,14 @@ export const createLimiter = ({
   rateLimit({
     windowMs,
     max,
-    skip: (req) => req.path === "/api/v1/health",
+    skip: (req) => req.path === "/health" || req.path.startsWith("/health/"),
+    handler: (_req, res) => res.status(429).json({
+      error: {
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please retry later.",
+        request_id: res.locals.requestId,
+      },
+    }),
   });
 
 // Limit API traffic to 200 requests per IP in a 15 minute window.
