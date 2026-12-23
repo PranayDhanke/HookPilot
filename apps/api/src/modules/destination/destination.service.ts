@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import ipaddr from "ipaddr.js";
 import { config } from "../../config/config";
 import { AppError } from "../../utils/AppError";
-import { getOrAddAccount } from "../../services/redis/account";
+import { requireActiveEnvironment, requireEnvironmentRole } from "../environment/environment.service";
 import {
   enqueueDestinationTest,
   findDestination,
@@ -27,22 +27,6 @@ function encryptSecret(secret: string) {
     cipher.getAuthTag().toString("hex"),
     encrypted.toString("hex"),
   ].join(":");
-}
-
-async function requireEnvironment(userId: string) {
-  const account = await getOrAddAccount(userId);
-  if (!account?.activeEnvironment)
-    throw new AppError(400, "Select an environment first");
-  return account.activeEnvironment.id;
-}
-
-async function requireWriteAccess(userId: string) {
-  const account = await getOrAddAccount(userId);
-  if (!account?.activeEnvironment)
-    throw new AppError(400, "Select an environment first");
-  if (!["owner", "admin"].includes(account.role ?? ""))
-    throw new AppError(403, "Workspace access required");
-  return account.activeEnvironment.id;
 }
 
 function isPrivateAddress(address: string) {
@@ -97,7 +81,7 @@ export async function getDestinations(
   userId: string,
   input: { limit: number; startingAfter?: string },
 ) {
-  const environmentId = await requireEnvironment(userId);
+  const environmentId = await requireActiveEnvironment(userId);
   const page = await listDestinations(environmentId, input);
   if (!page.cursorFound)
     throw new AppError(
@@ -112,7 +96,7 @@ export async function getDestinations(
 }
 
 export async function getDestination(userId: string, id: string) {
-  const row = await findDestination(await requireEnvironment(userId), id);
+  const row = await findDestination(await requireActiveEnvironment(userId), id);
   if (!row) throw new AppError(404, "Destination not found");
   return row;
 }
@@ -126,7 +110,7 @@ export async function createDestination(
     event_types: string[];
   },
 ) {
-  const environmentId = await requireWriteAccess(userId);
+  const environmentId = await requireEnvironmentRole(userId, ["owner", "admin"]);
   await validateDestinationUrl(input.url);
   const secret = `whsec_${randomBytes(32).toString("base64url")}`;
   const row = await insertDestination({
@@ -151,7 +135,7 @@ export async function editDestination(
     status?: "active" | "disabled" | undefined;
   },
 ) {
-  const environmentId = await requireWriteAccess(userId);
+  const environmentId = await requireEnvironmentRole(userId, ["owner", "admin"]);
   if (input.url) await validateDestinationUrl(input.url);
   const row = await updateDestination(environmentId, id, input);
   if (!row) throw new AppError(404, "Destination not found");
@@ -159,14 +143,14 @@ export async function editDestination(
 }
 
 export async function deleteDestination(userId: string, id: string) {
-  const environmentId = await requireWriteAccess(userId);
+  const environmentId = await requireEnvironmentRole(userId, ["owner", "admin"]);
   const row = await softDeleteDestination(environmentId, id);
   if (!row) throw new AppError(404, "Destination not found");
   return { id, deleted: true };
 }
 
 export async function testDestination(userId: string, id: string) {
-  const environmentId = await requireWriteAccess(userId);
+  const environmentId = await requireEnvironmentRole(userId, ["owner", "admin"]);
   const result = await enqueueDestinationTest(environmentId, id);
   if (!result) throw new AppError(404, "Destination not found");
   if ("disabled" in result)
