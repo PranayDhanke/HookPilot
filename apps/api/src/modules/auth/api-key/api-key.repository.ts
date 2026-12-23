@@ -42,7 +42,7 @@ export async function revokeApiKey(environmentId: string, id: string) {
   const [row] = await db.update(apiKeys)
     .set({ revokedAt: new Date() })
     .where(and(eq(apiKeys.id, id), eq(apiKeys.environmentId, environmentId), isNull(apiKeys.revokedAt)))
-    .returning({ id: apiKeys.id });
+    .returning({ id: apiKeys.id, prefix: apiKeys.prefix });
   return row ?? null;
 }
 
@@ -60,9 +60,4 @@ export async function findApiKeyByPrefix(prefix: string) {
     .innerJoin(environments, eq(apiKeys.environmentId, environments.id))
     .where(eq(apiKeys.prefix, prefix)).limit(1);
   return row ?? null;
-}
-
-// Track successful authentication for dashboard usage metadata.
-export async function markApiKeyUsed(id: string) {
-  await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, id));
 }

@@ -3,25 +3,56 @@ import { AppError } from "../../../utils/AppError";
 import { generateApiKey, getApiHashKey } from "../../../utils/api-key";
 import { getOrAddAccount } from "../../../services/redis/account";
 import {
+  cacheApiKey,
+  getApiKeyUsage,
+  getCachedApiKey,
+  invalidateCachedApiKey,
+  recordApiKeyUsage,
+  type CachedApiKey,
+} from "../../../services/redis/api-key";
+import {
   insertApiKey,
   findApiKeyByPrefix,
   listApiKeys as listApiKeysInRepository,
-  markApiKeyUsed,
   revokeApiKey as revokeApiKeyInRepository,
 } from "./api-key.repository";
 
 // Verify the secret without a timing leak and return only the key's trusted scope.
 export async function authenticateApiKey(rawKey: string) {
-  const record = await findApiKeyByPrefix(rawKey.slice(0, 24));
-  if (!record || record.revokedAt) return null;
+  const prefix = rawKey.slice(0, 24);
+  let record: CachedApiKey | null = null;
+  try {
+    record = await getCachedApiKey(prefix);
+  } catch {
+    // Redis outages fall back to PostgreSQL so existing valid keys keep working.
+  }
+  if (!record) {
+    const stored = await findApiKeyByPrefix(prefix);
+    if (!stored || stored.revokedAt) return null;
+    record = {
+      keyId: stored.id,
+      environmentId: stored.environmentId,
+      workspaceId: stored.workspaceId,
+      secretHash: stored.secretHash,
+    };
+    try {
+      await cacheApiKey(prefix, record);
+    } catch {
+      // A cache write failure does not invalidate the database-backed result.
+    }
+  }
   const expected = Buffer.from(record.secretHash, "hex");
   const actual = Buffer.from(getApiHashKey(rawKey), "hex");
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     return null;
   }
-  await markApiKeyUsed(record.id);
+  try {
+    await recordApiKeyUsage(record.keyId);
+  } catch {
+    // Authentication must still succeed if Redis usage metadata cannot be written.
+  }
   return {
-    id: record.id,
+    id: record.keyId,
     environmentId: record.environmentId,
     workspaceId: record.workspaceId,
   };
@@ -74,12 +105,18 @@ export async function listApiKeys(input: {
 }) {
   const environment = await getManagedEnvironment(input.userId, input.environmentId);
   const keys = await listApiKeysInRepository(environment.id);
-  return keys.map((key) => ({
+  let usage: (string | null)[] = [];
+  try {
+    usage = await getApiKeyUsage(keys.map((key) => key.id));
+  } catch {
+    // Use the persisted timestamp if the Redis usage cache is unavailable.
+  }
+  return keys.map((key, index) => ({
     id: key.id,
     name: key.name,
     prefix: key.prefix,
     createdAt: key.createdAt,
-    lastUsedAt: key.lastUsedAt,
+    lastUsedAt: usage[index] ? new Date(usage[index] as string) : key.lastUsedAt,
   }));
 }
 
@@ -92,5 +129,6 @@ export async function revokeApiKey(input: {
   const environment = await getManagedEnvironment(input.userId, input.environmentId);
   const revoked = await revokeApiKeyInRepository(environment.id, input.keyId);
   if (!revoked) throw new AppError(404, "API key not found");
+  await invalidateCachedApiKey(revoked.prefix);
   return { id: revoked.id, revoked: true };
 }
