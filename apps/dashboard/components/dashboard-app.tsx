@@ -35,6 +35,7 @@ import type { DashboardContext, Environment } from "@/lib/session";
 
 type PageName = "overview" | "keys" | "workspaces" | "destinations" | "events" | "deliveries";
 type Destination = { id: string; name: string; url: string; description: string | null; status: string; createdAt: string; updatedAt: string };
+type DestinationFeed = { data: Destination[]; has_more: boolean; next_cursor: string | null };
 type EventItem = { id: string; eventType: string; createdAt: string; occurredAt?: string | null };
 type DeliveryItem = { id: string; eventId: string; eventType: string; destinationName: string; status: string; attemptCount: number; createdAt: string };
 type ApiKey = {
@@ -126,8 +127,8 @@ function AuthenticatedDashboard({
     page === "keys" ? "/api/backend/api-keys" : null,
     requestApi,
   );
-  const { data: destinations, error: destinationsError, isLoading: destinationsLoading, mutate: refreshDestinations } = useSWR<Destination[]>(
-    page === "destinations" ? "/api/backend/destinations" : null, requestApi,
+  const { data: destinations, error: destinationsError, isLoading: destinationsLoading, mutate: refreshDestinations } = useSWR<DestinationFeed>(
+    page === "destinations" ? "/api/backend/destinations?limit=50" : null, (url: string) => requestApiPage<Destination>(url),
   );
   const { data: events, error: eventsError, isLoading: eventsLoading, mutate: refreshEvents } = useSWR(page === "events" ? "/api/backend/events?limit=50" : null, (url: string) => requestApiPage<EventItem>(url));
   const { data: deliveries, error: deliveriesError, isLoading: deliveriesLoading, mutate: refreshDeliveries } = useSWR(page === "deliveries" ? "/api/backend/deliveries?limit=50" : null, (url: string) => requestApiPage<DeliveryItem>(url));
@@ -552,7 +553,7 @@ function AuthenticatedDashboard({
               onNotify={notify}
             />
           )}
-          {page === "destinations" && <DestinationsPage destinations={destinations} loading={destinationsLoading} error={destinationsError} refresh={refreshDestinations} notify={notify} />}
+          {page === "destinations" && <DestinationsPage feed={destinations} loading={destinationsLoading} error={destinationsError} refresh={refreshDestinations} onLoadMore={async () => { if (!destinations?.next_cursor) return; const next = await requestApiPage<Destination>(`/api/backend/destinations?limit=50&starting_after=${encodeURIComponent(destinations.next_cursor)}`); await refreshDestinations((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} notify={notify} />}
           {page === "events" && <EventsPage feed={events} loading={eventsLoading} error={eventsError} onLoadMore={async () => { if (!events?.next_cursor) return; const next = await requestApiPage<EventItem>(`/api/backend/events?limit=50&starting_after=${events.next_cursor}`); await refreshEvents((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} />}
           {page === "deliveries" && <DeliveriesPage feed={deliveries} loading={deliveriesLoading} error={deliveriesError} refresh={refreshDeliveries} onLoadMore={async () => { if (!deliveries?.next_cursor) return; const next = await requestApiPage<DeliveryItem>(`/api/backend/deliveries?limit=50&starting_after=${deliveries.next_cursor}`); await refreshDeliveries((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} notify={notify} />}
         </div>
@@ -1273,7 +1274,7 @@ function WorkspacesPage({
   );
 }
 
-function DestinationsPage({ destinations, loading, error, refresh, notify }: { destinations?: Destination[]; loading: boolean; error?: Error; refresh: () => Promise<Destination[] | undefined>; notify: (kind: ToastMessage["kind"], text: string) => void }) {
+function DestinationsPage({ feed, loading, error, refresh, onLoadMore, notify }: { feed?: DestinationFeed; loading: boolean; error?: Error; refresh: () => Promise<DestinationFeed | undefined>; onLoadMore: () => Promise<void>; notify: (kind: ToastMessage["kind"], text: string) => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
@@ -1327,9 +1328,9 @@ function DestinationsPage({ destinations, loading, error, refresh, notify }: { d
     {createdSecret && <div className="secret-box"><code>{createdSecret}</code><button className="button button-secondary" type="button" onClick={() => navigator.clipboard.writeText(createdSecret).then(() => notify("success", "Signing secret copied."))}>Copy signing secret</button><button className="row-action" type="button" onClick={() => setCreatedSecret("")}>Dismiss</button><p>Save this signing secret now. It will not be shown again.</p></div>}
     <section className="surface-card table-card"><div className="table-overflow"><table><thead><tr><th>Name</th><th>URL</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
       {loading && <tr><td colSpan={5}>Loading destinations…</td></tr>}{error && <tr><td colSpan={5} role="alert">{error.message}</td></tr>}
-      {!loading && !error && destinations?.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.description}</small></td><td><code>{item.url}</code></td><td>{item.status}</td><td>{formatDate(item.createdAt)}</td><td><button className="row-action" type="button" onClick={() => edit(item)}>Edit</button> <button className="row-action" type="button" onClick={() => editSubscriptions(item)}>Subscriptions</button> <button className="row-action" type="button" onClick={() => sendTest(item)}>Test</button> <button className="row-action" type="button" onClick={() => toggleStatus(item)}>{item.status === "active" ? "Disable" : "Enable"}</button> <button className="row-action" type="button" onClick={() => remove(item)}>Delete</button></td></tr>)}
-      {!loading && !error && !destinations?.length && <tr><td colSpan={5}>No destinations yet. Add your first endpoint above.</td></tr>}
-    </tbody></table></div></section>
+      {!loading && !error && feed?.data.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.description}</small></td><td><code>{item.url}</code></td><td>{item.status}</td><td>{formatDate(item.createdAt)}</td><td><button className="row-action" type="button" onClick={() => edit(item)}>Edit</button> <button className="row-action" type="button" onClick={() => editSubscriptions(item)}>Subscriptions</button> <button className="row-action" type="button" onClick={() => sendTest(item)}>Test</button> <button className="row-action" type="button" onClick={() => toggleStatus(item)}>{item.status === "active" ? "Disable" : "Enable"}</button> <button className="row-action" type="button" onClick={() => remove(item)}>Delete</button></td></tr>)}
+      {!loading && !error && !feed?.data.length && <tr><td colSpan={5}>No destinations yet. Add your first endpoint above.</td></tr>}
+    </tbody></table></div></section>{feed?.has_more && <button type="button" className="button button-secondary" onClick={() => void onLoadMore()}>Load more destinations</button>}
   </div>;
 }
 
