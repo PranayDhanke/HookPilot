@@ -1,0 +1,19 @@
+import type { Metadata, Viewport } from 'next'
+import './globals.css'
+
+export const metadata: Metadata = {
+  title: 'HookPilot — Webhook delivery dashboard',
+  description: 'Manage HookPilot workspaces, environments, API keys, and webhook destinations.',
+  applicationName: 'HookPilot',
+}
+
+export const viewport: Viewport = {
+  colorScheme: 'light',
+  themeColor: '#f4f7f6',
+  width: 'device-width',
+  initialScale: 1,
+}
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return <html lang="en" className="bg-paper"><body>{children}</body></html>
+}
