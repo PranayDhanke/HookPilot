@@ -1,9 +1,15 @@
 import { Router } from "express";
 import { requireAuth } from "../middlewares/authMiddleware";
-import { selectEnvironmentHandler } from "../modules/environment/environment.handler";
+import {
+  listEnvironmentsHandler,
+  selectEnvironmentHandler,
+} from "../modules/environment/environment.handler";
 
-const envRouter = Router();
+const router = Router();
 
-envRouter.put("/change", requireAuth, selectEnvironmentHandler);
+router.use(requireAuth);
 
-export default envRouter;
+router.get("/", listEnvironmentsHandler);
+router.put("/change", selectEnvironmentHandler);
+
+export default router;
