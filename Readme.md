@@ -34,7 +34,7 @@
 <!-- Suggested file: docs/assets/hookpilot-dashboard.png -->
 
 <p align="center">
-  <img src="docs/assets/hookpilot-dashboard.png" alt="HookPilot Dashboard Preview" width="850" />
+  <img src="docs/images/dashboard.png" alt="HookPilot Dashboard Preview" width="850" />
 </p>
 
 ## Overview
