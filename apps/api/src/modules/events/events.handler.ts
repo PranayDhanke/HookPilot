@@ -5,82 +5,19 @@ import {
   requireActiveEnvironment,
   requireEnvironmentRole,
 } from "../environment/environment.service";
-import { publishEventSchema, updateEventSchema } from "./events.schema";
+import { updateEventSchema } from "./events.schema";
 import {
   getDestinationSubscriptions,
   getEventDetail,
   getEventFeed,
   getEventTypes,
   deleteEvent,
-  publishEvent,
   setDestinationSubscriptions,
   updateEvent,
 } from "./events.service";
 import { listFilterSchema } from "../../utils/filter";
 
 const idSchema = z.string().uuid();
-
-// Producer-facing endpoint accepts only the verified API-key scope.
-export const publishEventHandler = handlerFunc(
-  async (req: Request, res: Response) => {
-    const parsed = publishEventSchema.safeParse(req.body);
-    if (!parsed.success)
-      return res.status(400).json({
-        success: false,
-        message: "Invalid event payload",
-        errors: parsed.error.flatten().fieldErrors,
-      });
-    const idempotencyKey = req.get("Idempotency-Key")?.trim();
-    if (
-      idempotencyKey &&
-      (idempotencyKey.length > 255 || /[\r\n]/.test(idempotencyKey))
-    )
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid Idempotency-Key" });
-  
-        const data = await publishEvent({
-      environmentId: req.apiKey!.environmentId,
-      eventType: parsed.data.event_type,
-      payload: parsed.data.payload,
-      ...(parsed.data.occurred_at
-        ? { occurredAt: parsed.data.occurred_at }
-        : {}),
-      ...(idempotencyKey ? { idempotencyKey } : {}),
-    });
-    return res.status(data.duplicate ? 200 : 202).json({ success: true, data });
-  },
-);
-
-// Dashboard event publishing uses the signed-in user's active environment.
-export const publishDashboardEventHandler = handlerFunc(
-  async (req: Request, res: Response) => {
-    const userId = req.user?.sub;
-    if (!userId)
-      return res.status(401).json({ success: false, message: "Unauthorized" });
-    const parsed = publishEventSchema.safeParse(req.body);
-    if (!parsed.success)
-      return res.status(400).json({
-        success: false,
-        message: "Invalid event payload",
-        errors: parsed.error.flatten().fieldErrors,
-      });
-    const environmentId = await requireEnvironmentRole(
-      userId,
-      ["owner", "admin", "developer"],
-      "Workspace operational access required",
-    );
-    const data = await publishEvent({
-      environmentId,
-      eventType: parsed.data.event_type,
-      payload: parsed.data.payload,
-      ...(parsed.data.occurred_at
-        ? { occurredAt: parsed.data.occurred_at }
-        : {}),
-    });
-    return res.status(202).json({ success: true, data });
-  },
-);
 
 export const listEventsHandler = handlerFunc(
   async (req: Request, res: Response) => {

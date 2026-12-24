@@ -2,12 +2,14 @@ import { Router } from "express";
 import { requireApiKey } from "../middlewares/apiKeyMiddleware";
 import { requireAuth } from "../middlewares/authMiddleware";
 import {
+  publishDashboardEventHandler,
+  publishEventHandler,
+} from "../modules/events/ingestion/ingestion.handler";
+import {
   deleteEventHandler,
   eventDetailHandler,
   eventTypesHandler,
   listEventsHandler,
-  publishDashboardEventHandler,
-  publishEventHandler,
   updateEventHandler,
 } from "../modules/events/events.handler";
 
