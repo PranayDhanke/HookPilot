@@ -98,6 +98,7 @@ export const events = pgTable("events", {
   source: text("source"),
   occurredAt: timestamp("occurred_at", { withTimezone: true }),
   createdAt: createdAt(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (table) => [
   unique("events_id_environment_id_unique").on(table.id, table.environmentId),
   index("events_environment_created_idx").on(table.environmentId, table.createdAt.desc(), table.id),
