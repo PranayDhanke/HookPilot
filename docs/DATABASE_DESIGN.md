@@ -12,7 +12,6 @@ The model separates:
 - Per-destination deliveries.
 - Individual HTTP attempts.
 - Producer idempotency records.
-- Transactional outbox records.
 - Replay/audit history.
 
 All tenant-owned rows must be scoped to a workspace and environment. Every query must enforce that scope.
@@ -32,8 +31,6 @@ erDiagram
     DESTINATIONS ||--o{ DELIVERIES : receives
     DELIVERIES ||--o{ DELIVERY_ATTEMPTS : records
     ENVIRONMENTS ||--o{ IDEMPOTENCY_KEYS : scopes
-    EVENTS ||--o{ OUTBOX_EVENTS : publishes
-    DELIVERIES ||--o{ OUTBOX_EVENTS : schedules
     DELIVERIES ||--o{ DELIVERY_REPLAYS : replayed_as
 ```
 
@@ -108,7 +105,7 @@ Key fields:
 - `signing_secret_ciphertext` or reference to a secret manager
 - `created_at`, `updated_at`, `deleted_at`
 
-Signing secrets must be encrypted at rest or held in a secrets manager. They cannot be recovered from a one-way hash because workers need the secret to calculate HMAC signatures.
+Signing secrets are encrypted at rest so a separate delivery service can use them to calculate HMAC signatures.
 
 ### destination_subscriptions
 Many-to-many mapping between destinations and event types.
@@ -195,21 +192,16 @@ Unique constraint: `(delivery_id, attempt_number)`.
 Avoid storing unlimited response bodies. Apply size limits, redact secrets/PII, and define retention.
 
 ### outbox_events
-Transactional outbox records.
+Durable handoff records for a separate relay or delivery service. The API inserts an outbox row in the same transaction as each delivery record, but does not consume or publish these rows. A downstream Go service can retry publication after outages without losing accepted delivery work.
 
 Key fields:
 - `id`
-- `environment_id`
-- `event_id`
-- `delivery_id`
-- `message_type`
-- `payload` JSONB
-- `published_at`
+- `environment_id`, `event_id`, and `delivery_id`
+- `message_type` and `payload`
+- `published_at`, `locked_until`, and `publish_attempts`
 - `created_at`
-- `locked_until`
-- `publish_attempts`
 
-The outbox row is inserted in the same transaction as the event and delivery rows. The relay publishes it to Redis Streams and then marks it published. The relay must tolerate a crash after publishing but before marking the row published; duplicate queue messages are possible and must be safe.
+Unpublished rows are indexed by creation time.
 
 ### delivery_replays
 Audit information for manual replay requests.
@@ -242,30 +234,6 @@ Only return `202 Accepted` after the transaction commits.
 
 Important concurrency detail: concurrent requests with the same idempotency key must be serialized by the unique constraint. On conflict, load the existing record and compare request hashes. Do not rely on an application-level "check then insert" without a database uniqueness constraint.
 
-### Worker attempt transaction
-
-Do not hold a DB transaction open during the HTTP request.
-
-1. Worker claims a stream message.
-2. Load event and destination.
-3. Create/mark attempt as started and update delivery state.
-4. Commit.
-5. Perform HTTP request.
-6. In a new transaction, finalize the attempt and update delivery status/next attempt.
-7. Acknowledge the stream message only after the result is durably recorded.
-
-If the worker crashes after the receiver processes the request but before HookPilot records the response, the message may be delivered again. Stable event ID and receiver idempotency protect the receiver's business operation.
-
-### Retry scheduling
-
-1. On retryable failure, persist `retry_scheduled` and `next_attempt_at` in PostgreSQL.
-2. Add a retry schedule entry to Redis sorted set.
-3. The scheduler reads due entries and publishes a new stream job.
-4. Make scheduler publication idempotent or tolerate duplicate queue entries.
-5. Worker must verify the delivery is still eligible before executing it.
-
-PostgreSQL remains the source of truth. Redis sorted set is a scheduling index that can be rebuilt from due rows if lost.
-
 ## 5. Indexing recommendations
 
 At minimum:
@@ -276,7 +244,6 @@ At minimum:
 - `deliveries(destination_id, created_at DESC)`
 - `deliveries(status, next_attempt_at)` for due retries
 - `delivery_attempts(delivery_id, attempt_number DESC)`
-- `outbox_events(published_at, created_at)` for unpublished rows
 - unique `idempotency_keys(environment_id, idempotency_key)`
 - unique `destination_subscriptions(destination_id, event_type)`
 
@@ -288,7 +255,6 @@ Define retention policies before production:
 - Events and delivery metadata: configurable by plan/environment.
 - Attempt response excerpts: short retention and strict size limits.
 - Expired idempotency records: cleanup after the documented idempotency window.
-- Outbox records: retain briefly after publication for debugging, then archive/delete according to policy.
 - Audit records: retain according to security requirements.
 
 Do not delete an event while active deliveries still reference it.

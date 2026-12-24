@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { AppError } from "../../../utils/AppError";
 import { generateApiKey, getApiHashKey } from "../../../utils/api-key";
-import { getOrAddAccount } from "../../../services/redis/account";
+import { requireManagedEnvironment } from "../../environment/environment.service";
 import {
   cacheApiKey,
   getApiKeyUsage,
@@ -60,15 +60,7 @@ export async function authenticateApiKey(rawKey: string) {
 
 // Verify the request's active environment against the cached account and enforce key-management access.
 async function getManagedEnvironment(userId: string, environmentId: string) {
-  const account = await getOrAddAccount(userId);
-  if (!account?.workspace || !["owner", "admin"].includes(account.role ?? "")) {
-    throw new AppError(403, "Workspace admin access required");
-  }
-  const environment = account.environments.find((item) => item.id === environmentId);
-  if (!environment) {
-    throw new AppError(403, "Selected environment is unavailable");
-  }
-  return environment;
+  return requireManagedEnvironment(userId, environmentId);
 }
 
 // Bind each new key to the already selected environment; return the secret only at creation.

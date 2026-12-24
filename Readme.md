@@ -41,29 +41,23 @@
 
 Webhooks are an essential way for applications to communicate with external systems. But delivering them reliably is harder than simply making an HTTP request.
 
-Endpoints can become unavailable. Networks can fail. Workers can crash. Events can be delivered more than once.
+HookPilot's API accepts and stores events and manages destinations and delivery records.
 
-**HookPilot** aims to solve these problems by providing a centralized platform for accepting, managing, and delivering webhook events.
+**HookPilot** provides a centralized API for accepting events and managing webhook destinations.
 
-It is designed to handle asynchronous delivery, automatic retries, failure recovery, event tracking, and secure communication.
+Webhook execution is outside the API service. Queued delivery records require a separate delivery service to send requests to receiver endpoints.
 
 ### Why HookPilot?
 
-- Reliable asynchronous event delivery.
-- Automatic retries for failed requests.
-- Distributed workers for parallel processing.
+- Event ingestion and destination management.
 - Persistent event and delivery records.
-- Secure webhook signatures.
-- Visibility into delivery attempts and failures.
 
 ## How It Works
 
 1. An application publishes an event to HookPilot.
 2. The API validates and stores the event.
-3. An outbox relay publishes pending work to Redis Streams.
-4. Go workers consume events and deliver HTTP requests.
-5. Delivery results are recorded.
-6. Failed deliveries are retried according to the configured policy.
+3. The API creates queued delivery records and transactional outbox rows for matching destinations.
+4. A separate delivery service is required to consume the outbox and send webhooks. The API does not send them.
 
 ## Architecture
 
@@ -77,14 +71,8 @@ It is designed to handle asynchronous delivery, automatic retries, failure recov
 flowchart TD
     A[Client Application] --> B[HookPilot API]
     B --> C[(PostgreSQL)]
-    C --> D[Outbox Relay]
-    D --> E[Redis Streams]
-    E --> F[Go Delivery Workers]
-    F --> G[Customer Endpoints]
-    F --> H[Delivery Results]
-    H --> C
-    F --> I[Retry Scheduler]
-    I --> E
+    C --> D[Transactional Outbox]
+
 ```
 
 </details>
@@ -94,11 +82,7 @@ flowchart TD
 | Component | Responsibility |
 |---|---|
 | API Service | Accepts events and manages endpoints |
-| PostgreSQL | Persistent event and delivery storage |
-| Outbox Relay | Publishes committed events to the queue |
-| Redis Streams | Distributes delivery tasks |
-| Go Workers | Executes webhook requests |
-| Retry Scheduler | Schedules failed deliveries |
+| PostgreSQL | Persistent event, delivery, and outbox storage |
 | Monitoring | Tracks system health and performance |
 
 ## Features
@@ -110,7 +94,6 @@ flowchart TD
 | Event ingestion API | 🔄 Planned |
 | Endpoint management | 🔄 Planned |
 | Asynchronous delivery | 🔄 Planned |
-| Distributed workers | 🔄 Planned |
 | Automatic retries | 🔄 Planned |
 | Exponential backoff | 🔄 Planned |
 | Dead-letter queue | 🔄 Planned |
@@ -129,9 +112,7 @@ flowchart TD
 | Layer | Technology |
 |---|---|
 | API | Node.js, TypeScript, Express |
-| Delivery Workers | Go |
 | Database | PostgreSQL |
-| Message Queue | Redis Streams |
 | Containerization | Docker |
 | Metrics | Prometheus |
 | Dashboards | Grafana |
@@ -161,6 +142,25 @@ cd hookpilot
 docker compose up --build
 ```
 
+### Apply API database migrations
+
+Run these commands from `apps/api` after configuring `.env` and starting PostgreSQL:
+
+```bash
+npm run db:migrate
+```
+
+When the TypeScript schema changes, generate a migration, review the SQL, and apply it:
+
+```bash
+npm run db:generate
+npm run db:migrate
+```
+
+The initial migration creates the current schema in a fresh database. It does not
+convert databases created from the older `docs/schema.sql`; those databases need
+a reviewed migration before applying the generated initial migration.
+
 ### Verify the API
 
 ```bash
@@ -184,19 +184,13 @@ curl -X POST http://localhost:8080/api/v1/events \
   }'
 ```
 
-HookPilot will accept the event, persist it, and process it asynchronously for delivery to configured endpoints.
+HookPilot accepts and persists the event, queued delivery records, and outbox work for configured endpoints. The API does not send webhook requests.
 
 ## Reliability and Engineering
 
-Webhook delivery involves more than HTTP requests. HookPilot is being designed around the following engineering principles:
+The API focuses on these responsibilities:
 
-- **At-least-once delivery:** Events may be delivered more than once; receivers should support idempotency.
-- **Transactional outbox:** Avoid losing events between database commits and queue publishing.
-- **Retry strategy:** Recover from temporary failures using exponential backoff.
-- **Worker recovery:** Recover tasks left pending after worker failures.
-- **Dead-letter handling:** Isolate events that exhaust their retry policy.
 - **Tenant isolation:** Prevent one customer's traffic from affecting others.
-- **Secure delivery:** Sign requests and validate destination URLs to reduce security risks.
 
 
 
@@ -204,7 +198,7 @@ Webhook delivery involves more than HTTP requests. HookPilot is being designed a
 
 - [API Design](docs/API_DESIGN.md) — REST resources, request/response contracts, authentication, idempotency, errors, and operational endpoints.
 - [Database Design](docs/DATABASE_DESIGN.md) — PostgreSQL entities, relationships, constraints, indexes, retention, and transaction boundaries.
-- [Architecture](docs/ARCHITECTURE.md) — components, event lifecycle, outbox, Redis Streams, retries, failure recovery, and observability.
+- [Architecture](docs/ARCHITECTURE.md) — current API service responsibilities and boundaries.
 - [Initial PostgreSQL Schema](docs/schema.sql) — a starting DDL implementation for the core data model.
 
 ## Engineering Challenges
@@ -212,9 +206,6 @@ Webhook delivery involves more than HTTP requests. HookPilot is being designed a
 Some of the problems this project aims to explore:
 
 - How do we prevent duplicate event processing?
-- How do we recover work after a worker crashes?
-- How do we ensure events are not lost during queue failures?
-- How do we prevent retry storms?
 - How do we isolate tenants fairly?
 - How do we protect the system against malicious webhook URLs?
 

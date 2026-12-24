@@ -83,6 +83,7 @@ CREATE TABLE events (
     source TEXT,
     occurred_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMPTZ,
     UNIQUE (id, environment_id)
 );
 

@@ -85,6 +85,33 @@ export const invalidateAccount = async (id: string) => {
   await redis.del(getKey(id));
 };
 
+// Refresh account membership and active-environment data after workspace changes.
+export const refreshAccount = async (id: string) => {
+  let activeWorkspaceId: string | undefined;
+  try {
+    const cached = await redis.get(getKey(id));
+    if (cached)
+      activeWorkspaceId = (JSON.parse(cached) as Account).workspace?.id;
+  } catch {
+    /* A malformed account cache is safely replaced below. */
+  }
+  await invalidateAccount(id);
+  const refreshed = await findAccountByUserId(id, activeWorkspaceId);
+  if (!refreshed) return null;
+  return saveAccount(refreshed);
+};
+
+// Switch to a workspace the user belongs to, preserving that account's environment choice.
+export const setActiveWorkspace = async (
+  id: string,
+  workspaceId: string,
+): Promise<Account | null> => {
+  const account = await findAccountByUserId(id, workspaceId);
+  if (!account?.workspace) return null;
+  const updated = await saveAccount(account);
+  return updated;
+};
+
 //function to get the room
 export const getOrAddAccount = async (id: string): Promise<Account | null> => {
   const cached = await redis.get(getKey(id));

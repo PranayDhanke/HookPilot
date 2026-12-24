@@ -9,6 +9,8 @@ import { errorHandler } from "./middlewares/errorHandler";
 import { notFoundHandler } from "./middlewares/not-found";
 
 import router from "./routes";
+import { recordHttpMetric, renderPrometheusMetrics } from "./lib/metrics";
+import { randomUUID } from "node:crypto";
 
 //create the instance of the express into the app
 const app: Express = express();
@@ -27,6 +29,15 @@ app.use(
   }),
 );
 
+// Assign a server-generated request id before body parsing so malformed requests
+// receive the same support identifier as valid requests.
+app.use((_req, res, next) => {
+  const requestId = randomUUID();
+  res.locals.requestId = requestId;
+  res.setHeader("x-request-id", requestId);
+  next();
+});
+
 //adding the body parser
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
@@ -37,7 +48,20 @@ app.use(compression());
 //adding the logger
 app.use(requestLogger);
 
-//prometheus http metrics
+// Record request totals and latency with bounded method/status labels.
+app.use((req, res, next) => {
+  const started = process.hrtime.bigint();
+  res.on("finish", () => {
+    if (req.path === "/metrics") return;
+    recordHttpMetric(req.method, res.statusCode, Number(process.hrtime.bigint() - started) / 1e9);
+  });
+  next();
+});
+
+// Prometheus scrapes this endpoint; keep it outside the versioned product API.
+app.get("/metrics", (_req, res) => {
+  res.type("text/plain; version=0.0.4; charset=utf-8").send(renderPrometheusMetrics());
+});
 
 //adding the `/` route to the server\
 app.get("/", (_, res) => {
@@ -48,9 +72,6 @@ app.get("/", (_, res) => {
     docs: "/api/v1",
   });
 });
-
-//prometheus metrics endpoint (scraped by the prometheus service in compose)
-
 
 //adding the routes
 app.use("/api/v1", router);

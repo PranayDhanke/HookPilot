@@ -130,6 +130,7 @@ function AuthenticatedDashboard({
   const { data: destinations, error: destinationsError, isLoading: destinationsLoading, mutate: refreshDestinations } = useSWR<DestinationFeed>(
     page === "destinations" ? "/api/backend/destinations?limit=50" : null, (url: string) => requestApiPage<Destination>(url),
   );
+  const { data: eventTypes, error: eventTypesError, isLoading: eventTypesLoading } = useSWR<string[]>(page === "destinations" ? "/api/backend/event-types" : null, requestApi);
   const { data: events, error: eventsError, isLoading: eventsLoading, mutate: refreshEvents } = useSWR(page === "events" ? "/api/backend/events?limit=50" : null, (url: string) => requestApiPage<EventItem>(url));
   const { data: deliveries, error: deliveriesError, isLoading: deliveriesLoading, mutate: refreshDeliveries } = useSWR(page === "deliveries" ? "/api/backend/deliveries?limit=50" : null, (url: string) => requestApiPage<DeliveryItem>(url));
 
@@ -553,8 +554,8 @@ function AuthenticatedDashboard({
               onNotify={notify}
             />
           )}
-          {page === "destinations" && <DestinationsPage feed={destinations} loading={destinationsLoading} error={destinationsError} refresh={refreshDestinations} onLoadMore={async () => { if (!destinations?.next_cursor) return; const next = await requestApiPage<Destination>(`/api/backend/destinations?limit=50&starting_after=${encodeURIComponent(destinations.next_cursor)}`); await refreshDestinations((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} notify={notify} />}
-          {page === "events" && <EventsPage feed={events} loading={eventsLoading} error={eventsError} onLoadMore={async () => { if (!events?.next_cursor) return; const next = await requestApiPage<EventItem>(`/api/backend/events?limit=50&starting_after=${events.next_cursor}`); await refreshEvents((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} />}
+          {page === "destinations" && <DestinationsPage feed={destinations} eventTypes={eventTypes ?? []} eventTypesLoading={eventTypesLoading} eventTypesError={eventTypesError} loading={destinationsLoading} error={destinationsError} refresh={refreshDestinations} onLoadMore={async () => { if (!destinations?.next_cursor) return; const next = await requestApiPage<Destination>(`/api/backend/destinations?limit=50&starting_after=${encodeURIComponent(destinations.next_cursor)}`); await refreshDestinations((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} notify={notify} />}
+          {page === "events" && <EventsPage feed={events} loading={eventsLoading} error={eventsError} refresh={refreshEvents} notify={notify} onLoadMore={async () => { if (!events?.next_cursor) return; const next = await requestApiPage<EventItem>(`/api/backend/events?limit=50&starting_after=${encodeURIComponent(events.next_cursor)}`); await refreshEvents((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} />}
           {page === "deliveries" && <DeliveriesPage feed={deliveries} loading={deliveriesLoading} error={deliveriesError} refresh={refreshDeliveries} onLoadMore={async () => { if (!deliveries?.next_cursor) return; const next = await requestApiPage<DeliveryItem>(`/api/backend/deliveries?limit=50&starting_after=${deliveries.next_cursor}`); await refreshDeliveries((current) => current ? { ...next, data: [...current.data, ...next.data] } : next); }} notify={notify} />}
         </div>
       </main>
@@ -1274,16 +1275,19 @@ function WorkspacesPage({
   );
 }
 
-function DestinationsPage({ feed, loading, error, refresh, onLoadMore, notify }: { feed?: DestinationFeed; loading: boolean; error?: Error; refresh: () => Promise<DestinationFeed | undefined>; onLoadMore: () => Promise<void>; notify: (kind: ToastMessage["kind"], text: string) => void }) {
+function DestinationsPage({ feed, eventTypes, eventTypesLoading, eventTypesError, loading, error, refresh, onLoadMore, notify }: { feed?: DestinationFeed; eventTypes: string[]; eventTypesLoading: boolean; eventTypesError?: Error; loading: boolean; error?: Error; refresh: () => Promise<DestinationFeed | undefined>; onLoadMore: () => Promise<void>; notify: (kind: ToastMessage["kind"], text: string) => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
-  const [eventTypes, setEventTypes] = useState("");
+  const [selectedEventTypes, setSelectedEventTypes] = useState<string[]>([]);
+  const [subscriptionDestination, setSubscriptionDestination] = useState<Destination | null>(null);
   const [pending, setPending] = useState(false);
+  const [pendingAction, setPendingAction] = useState("");
+  const [morePending, setMorePending] = useState(false);
   const [createdSecret, setCreatedSecret] = useState("");
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPending(true);
-    try { const result = await requestApi<Destination & { signingSecret: string }>("/api/backend/destinations", { method: "POST", body: JSON.stringify({ name, url, description: description || undefined, event_types: eventTypes.split(",").map((item) => item.trim()).filter(Boolean) }) }); setCreatedSecret(result.signingSecret); setName(""); setUrl(""); setDescription(""); setEventTypes(""); await refresh(); notify("success", "Destination created."); }
+    try { const result = await requestApi<Destination & { signingSecret: string }>("/api/backend/destinations", { method: "POST", body: JSON.stringify({ name, url, description: description || undefined, event_types: selectedEventTypes }) }); setCreatedSecret(result.signingSecret); setName(""); setUrl(""); setDescription(""); setSelectedEventTypes([]); await refresh(); notify("success", "Destination created."); }
     catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not create destination."); }
     finally { setPending(false); }
   }
@@ -1291,30 +1295,48 @@ function DestinationsPage({ feed, loading, error, refresh, onLoadMore, notify }:
     const nextName = window.prompt("Destination name:", item.name); if (nextName === null) return;
     const nextUrl = window.prompt("Destination URL:", item.url); if (nextUrl === null) return;
     const nextDescription = window.prompt("Description:", item.description ?? ""); if (nextDescription === null) return;
-    try { await requestApi(`/api/backend/destinations/${item.id}`, { method: "PATCH", body: JSON.stringify({ name: nextName, url: nextUrl, description: nextDescription || null }) }); await refresh(); notify("success", "Destination updated."); }
+    setPendingAction(item.id); try { await requestApi(`/api/backend/destinations/${item.id}`, { method: "PATCH", body: JSON.stringify({ name: nextName, url: nextUrl, description: nextDescription || null }) }); await refresh(); notify("success", "Destination updated."); }
     catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not update destination."); }
+    finally { setPendingAction(""); }
   }
   async function remove(item: Destination) {
     if (!window.confirm(`Delete ${item.name}?`)) return;
-    try { await requestApi(`/api/backend/destinations/${item.id}`, { method: "DELETE" }); await refresh(); notify("success", "Destination deleted."); }
+    setPendingAction(item.id); try { await requestApi(`/api/backend/destinations/${item.id}`, { method: "DELETE" }); await refresh(); notify("success", "Destination deleted."); }
     catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not delete destination."); }
+    finally { setPendingAction(""); }
   }
   async function toggleStatus(item: Destination) {
-    try { await requestApi(`/api/backend/destinations/${item.id}`, { method: "PATCH", body: JSON.stringify({ status: item.status === "active" ? "disabled" : "active" }) }); await refresh(); notify("success", `Destination ${item.status === "active" ? "disabled" : "enabled"}.`); }
+    setPendingAction(item.id); try { await requestApi(`/api/backend/destinations/${item.id}`, { method: "PATCH", body: JSON.stringify({ status: item.status === "active" ? "disabled" : "active" }) }); await refresh(); notify("success", `Destination ${item.status === "active" ? "disabled" : "enabled"}.`); }
     catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not update destination status."); }
+    finally { setPendingAction(""); }
   }
   async function sendTest(item: Destination) {
-    try { const result = await requestApi<{ delivery_id: string }>(`/api/backend/destinations/${item.id}/test`, { method: "POST", body: "{}" }); notify("success", `Test delivery queued (${result.delivery_id}).`); }
+    setPendingAction(item.id); try { const result = await requestApi<{ delivery_id: string }>(`/api/backend/destinations/${item.id}/test`, { method: "POST", body: "{}" }); notify("success", `Test delivery queued (${result.delivery_id}).`); }
     catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not queue test delivery."); }
+    finally { setPendingAction(""); }
   }
   async function editSubscriptions(item: Destination) {
+    setPendingAction(item.id);
     try {
       const current = await requestApi<{ event_types: string[] }>(`/api/backend/destinations/${item.id}/subscriptions`);
-      const value = window.prompt("Subscribed event types, separated by commas:", current.event_types.join(", ")); if (value === null) return;
-      const event_types = value.split(",").map((entry) => entry.trim()).filter(Boolean);
-      await requestApi(`/api/backend/destinations/${item.id}/subscriptions`, { method: "PUT", body: JSON.stringify({ event_types }) });
+      setSelectedEventTypes(current.event_types);
+      setSubscriptionDestination(item);
+    } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not update subscriptions."); }
+    finally { setPendingAction(""); }
+  }
+  async function saveSubscriptions() {
+    if (!subscriptionDestination) return;
+    setPendingAction(subscriptionDestination.id);
+    try {
+      await requestApi(`/api/backend/destinations/${subscriptionDestination.id}/subscriptions`, { method: "PUT", body: JSON.stringify({ event_types: selectedEventTypes }) });
+      setSubscriptionDestination(null);
       notify("success", "Destination subscriptions updated.");
     } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not update subscriptions."); }
+    finally { setPendingAction(""); }
+  }
+  async function loadMore() { setMorePending(true); try { await onLoadMore(); } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not load more destinations."); } finally { setMorePending(false); } }
+  function toggleEventType(eventType: string) {
+    setSelectedEventTypes((current) => current.includes(eventType) ? current.filter((item) => item !== eventType) : [...current, eventType]);
   }
   return <div className="data-page-content">
     <form className="surface-card destination-form" onSubmit={create}>
@@ -1322,37 +1344,94 @@ function DestinationsPage({ feed, loading, error, refresh, onLoadMore, notify }:
       <label className="field-label">Name<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} placeholder="Inventory service" /></label>
       <label className="field-label">HTTPS URL<input required type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/webhooks" /></label>
       <label className="field-label">Description<input maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Optional" /></label>
-      <label className="field-label">Event types<input value={eventTypes} onChange={(event) => setEventTypes(event.target.value)} placeholder="order.created, payment.completed" /><small>Separate event names with commas.</small></label>
+      <fieldset className="event-type-options"><legend>Listen for events</legend>{eventTypesLoading ? <small>Loading event types…</small> : eventTypesError ? <small role="alert">Could not load event types: {eventTypesError.message}</small> : eventTypes.length ? eventTypes.map((eventType) => <label key={eventType}><input type="checkbox" checked={selectedEventTypes.includes(eventType)} onChange={() => toggleEventType(eventType)} />{eventType}</label>) : <small>No event types exist yet. Publish an event first, then add a subscription.</small>}</fieldset>
       <button className="button button-primary" disabled={pending}>{pending ? "Creating…" : "Create destination"}<Plus aria-hidden="true" /></button>
     </form>
     {createdSecret && <div className="secret-box"><code>{createdSecret}</code><button className="button button-secondary" type="button" onClick={() => navigator.clipboard.writeText(createdSecret).then(() => notify("success", "Signing secret copied."))}>Copy signing secret</button><button className="row-action" type="button" onClick={() => setCreatedSecret("")}>Dismiss</button><p>Save this signing secret now. It will not be shown again.</p></div>}
+    {subscriptionDestination && <section className="surface-card settings-card"><div className="settings-card-heading"><h2>Events for {subscriptionDestination.name}</h2><button type="button" className="row-action" onClick={() => setSubscriptionDestination(null)}>Close</button></div><fieldset className="event-type-options">{eventTypesLoading ? <small>Loading event types…</small> : eventTypesError ? <small role="alert">Could not load event types: {eventTypesError.message}</small> : eventTypes.length ? eventTypes.map((eventType) => <label key={eventType}><input type="checkbox" checked={selectedEventTypes.includes(eventType)} onChange={() => toggleEventType(eventType)} />{eventType}</label>) : <small>No event types are available.</small>}</fieldset><button type="button" className="button button-primary" disabled={!!pendingAction || !!eventTypesError} onClick={() => void saveSubscriptions()}>{pendingAction ? "Saving…" : "Save subscriptions"}</button></section>}
     <section className="surface-card table-card"><div className="table-overflow"><table><thead><tr><th>Name</th><th>URL</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
       {loading && <tr><td colSpan={5}>Loading destinations…</td></tr>}{error && <tr><td colSpan={5} role="alert">{error.message}</td></tr>}
-      {!loading && !error && feed?.data.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.description}</small></td><td><code>{item.url}</code></td><td>{item.status}</td><td>{formatDate(item.createdAt)}</td><td><button className="row-action" type="button" onClick={() => edit(item)}>Edit</button> <button className="row-action" type="button" onClick={() => editSubscriptions(item)}>Subscriptions</button> <button className="row-action" type="button" onClick={() => sendTest(item)}>Test</button> <button className="row-action" type="button" onClick={() => toggleStatus(item)}>{item.status === "active" ? "Disable" : "Enable"}</button> <button className="row-action" type="button" onClick={() => remove(item)}>Delete</button></td></tr>)}
+      {!loading && !error && feed?.data.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.description}</small></td><td><code>{item.url}</code></td><td>{item.status}</td><td>{formatDate(item.createdAt)}</td><td><button className="row-action" type="button" disabled={!!pendingAction} onClick={() => edit(item)}>{pendingAction === item.id ? "Working…" : "Edit"}</button> <button className="row-action" type="button" disabled={!!pendingAction} onClick={() => editSubscriptions(item)}>Subscriptions</button> <button className="row-action" type="button" disabled={!!pendingAction} onClick={() => sendTest(item)}>Test</button> <button className="row-action" type="button" disabled={!!pendingAction} onClick={() => toggleStatus(item)}>{item.status === "active" ? "Disable" : "Enable"}</button> <button className="row-action" type="button" disabled={!!pendingAction} onClick={() => remove(item)}>Delete</button></td></tr>)}
       {!loading && !error && !feed?.data.length && <tr><td colSpan={5}>No destinations yet. Add your first endpoint above.</td></tr>}
-    </tbody></table></div></section>{feed?.has_more && <button type="button" className="button button-secondary" onClick={() => void onLoadMore()}>Load more destinations</button>}
+    </tbody></table></div></section>{feed?.has_more && <button type="button" className="button button-secondary" disabled={morePending} onClick={() => void loadMore()}>{morePending ? "Loading…" : "Load more destinations"}</button>}
   </div>;
 }
 
-function EventsPage({ feed, loading, error, onLoadMore }: { feed?: { data: EventItem[]; has_more: boolean; next_cursor: string | null }; loading: boolean; error?: Error; onLoadMore: () => Promise<void> }) {
+function EventsPage({ feed, loading, error, refresh, notify, onLoadMore }: { feed?: { data: EventItem[]; has_more: boolean; next_cursor: string | null }; loading: boolean; error?: Error; refresh: () => Promise<unknown>; notify: (kind: ToastMessage["kind"], text: string) => void; onLoadMore: () => Promise<void> }) {
   const [detail, setDetail] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState("");
+  const [editing, setEditing] = useState<{ id: string; eventType: string } | null>(null);
+  const [editPayload, setEditPayload] = useState("");
+  const [editOccurredAt, setEditOccurredAt] = useState("");
+  const [editPending, setEditPending] = useState(false);
+  const [eventType, setEventType] = useState("");
+  const [payload, setPayload] = useState("{\n  \n}");
+  const [createPending, setCreatePending] = useState(false);
+  const [morePending, setMorePending] = useState(false);
+  async function publish(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    let parsedPayload: unknown;
+    try { parsedPayload = JSON.parse(payload); }
+    catch { notify("error", "Payload must be valid JSON."); return; }
+    if (!parsedPayload || typeof parsedPayload !== "object" || Array.isArray(parsedPayload)) { notify("error", "Payload must be a JSON object."); return; }
+    setCreatePending(true);
+    try {
+      const result = await requestApi<{ event_id: string; deliveries_created: number }>("/api/backend/events/dashboard", { method: "POST", body: JSON.stringify({ event_type: eventType, payload: parsedPayload }) });
+      setEventType(""); setPayload("{\n  \n}");
+      await refresh();
+      notify("success", `Event accepted (${result.event_id}); ${result.deliveries_created} deliveries queued.`);
+    } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not publish event."); }
+    finally { setCreatePending(false); }
+  }
   async function inspect(id: string) { setPendingId(id); try { setDetail(JSON.stringify(await requestApi(`/api/backend/events/${id}`), null, 2)); } catch (cause) { setDetail(JSON.stringify({ error: cause instanceof Error ? cause.message : "Could not load event." }, null, 2)); } finally { setPendingId(""); } }
-  return <div className="data-page-content"><section className="surface-card table-card"><div className="table-overflow"><table><thead><tr><th>Event type</th><th>Event ID</th><th>Occurred</th><th>Accepted</th><th /></tr></thead><tbody>
+  async function beginEdit(event: EventItem) {
+    setPendingId(event.id);
+    try {
+      const item = await requestApi<{ payload: Record<string, unknown>; occurredAt?: string | null }>(`/api/backend/events/${event.id}`);
+      setEditing({ id: event.id, eventType: event.eventType });
+      setEditPayload(JSON.stringify(item.payload, null, 2));
+      setEditOccurredAt(item.occurredAt ? new Date(item.occurredAt).toISOString().slice(0, 16) : "");
+      setDetail(null);
+    } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not load event for editing."); }
+    finally { setPendingId(""); }
+  }
+  async function saveEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!editing) return;
+    let parsedPayload: unknown;
+    try { parsedPayload = JSON.parse(editPayload); } catch { notify("error", "Payload must be valid JSON."); return; }
+    if (!parsedPayload || typeof parsedPayload !== "object" || Array.isArray(parsedPayload)) { notify("error", "Payload must be a JSON object."); return; }
+    setEditPending(true);
+    try {
+      await requestApi(`/api/backend/events/${editing.id}`, { method: "PATCH", body: JSON.stringify({ payload: parsedPayload, occurred_at: editOccurredAt ? new Date(editOccurredAt).toISOString() : null }) });
+      setEditing(null); await refresh(); notify("success", "Event updated.");
+    } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not update event."); }
+    finally { setEditPending(false); }
+  }
+  async function removeEvent(event: EventItem) {
+    if (!window.confirm(`Delete event ${event.eventType} (${event.id})?`)) return;
+    setPendingId(event.id);
+    try { await requestApi(`/api/backend/events/${event.id}`, { method: "DELETE" }); await refresh(); notify("success", "Event deleted."); }
+    catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not delete event."); }
+    finally { setPendingId(""); }
+  }
+  async function loadMore() { setMorePending(true); try { await onLoadMore(); } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not load more events."); } finally { setMorePending(false); } }
+  return <div className="data-page-content"><form className="surface-card event-composer" onSubmit={publish}><h2>Publish an event</h2><label className="field-label">Event type<input required maxLength={200} pattern="[A-Za-z0-9][A-Za-z0-9._-]*" value={eventType} onChange={(event) => setEventType(event.target.value)} placeholder="order.created" /></label><label className="field-label">Payload (JSON)<textarea required rows={5} value={payload} onChange={(event) => setPayload(event.target.value)} spellCheck={false} /></label><button className="button button-primary" disabled={createPending}>{createPending ? "Publishing…" : "Publish event"}<Plus aria-hidden="true" /></button></form><section className="surface-card table-card"><div className="table-overflow"><table><thead><tr><th>Event type</th><th>Event ID</th><th>Occurred</th><th>Accepted</th><th /></tr></thead><tbody>
     {loading && <tr><td colSpan={5}>Loading events…</td></tr>}{error && <tr><td colSpan={5} role="alert">{error.message}</td></tr>}
-    {!loading && !error && feed?.data.map((event) => <tr key={event.id}><td><strong>{event.eventType}</strong></td><td><code>{event.id}</code></td><td>{formatDate(event.occurredAt)}</td><td>{formatDate(event.createdAt)}</td><td><button className="row-action" type="button" disabled={pendingId === event.id} onClick={() => inspect(event.id)}>{pendingId === event.id ? "Loading…" : "View payload"}</button></td></tr>)}
+    {!loading && !error && feed?.data.map((event) => <tr key={event.id}><td><strong>{event.eventType}</strong></td><td><code>{event.id}</code></td><td>{formatDate(event.occurredAt)}</td><td>{formatDate(event.createdAt)}</td><td><button className="row-action" type="button" disabled={pendingId === event.id} onClick={() => inspect(event.id)}>View payload</button> <button className="row-action" type="button" disabled={pendingId === event.id} onClick={() => void beginEdit(event)}>Modify</button> <button className="row-action" type="button" disabled={pendingId === event.id} onClick={() => void removeEvent(event)}>Delete</button></td></tr>)}
     {!loading && !error && !feed?.data.length && <tr><td colSpan={5}>No events have been accepted in this environment.</td></tr>}
-  </tbody></table></div></section>{feed?.has_more && <button type="button" className="button button-secondary" onClick={() => void onLoadMore()}>Load more events</button>}{detail && <section className="surface-card settings-card"><div className="settings-card-heading"><h2>Event details</h2><button className="row-action" type="button" onClick={() => setDetail(null)}>Close</button></div><pre className="data-json-output">{detail}</pre></section>}</div>;
+  </tbody></table></div></section>{feed?.has_more && <button type="button" className="button button-secondary" disabled={morePending} onClick={() => void loadMore()}>{morePending ? "Loading…" : "Load more events"}</button>}{editing && <form className="surface-card event-composer" onSubmit={saveEdit}><div className="settings-card-heading"><h2>Modify {editing.eventType}</h2><button className="row-action" type="button" onClick={() => setEditing(null)}>Close</button></div><p><code>{editing.id}</code></p><label className="field-label">Payload (JSON)<textarea required rows={8} value={editPayload} onChange={(event) => setEditPayload(event.target.value)} spellCheck={false} /></label><label className="field-label">Occurred at<input type="datetime-local" value={editOccurredAt} onChange={(event) => setEditOccurredAt(event.target.value)} /></label><button className="button button-primary" disabled={editPending}>{editPending ? "Saving…" : "Save changes"}</button></form>}{detail && <section className="surface-card settings-card"><div className="settings-card-heading"><h2>Event details</h2><button className="row-action" type="button" onClick={() => setDetail(null)}>Close</button></div><pre className="data-json-output">{detail}</pre></section>}</div>;
 }
 
 function DeliveriesPage({ feed, loading, error, refresh, onLoadMore, notify }: { feed?: { data: DeliveryItem[]; has_more: boolean; next_cursor: string | null }; loading: boolean; error?: Error; refresh: () => Promise<unknown>; onLoadMore: () => Promise<void>; notify: (kind: ToastMessage["kind"], text: string) => void }) {
   const [attempts, setAttempts] = useState<{ id: string; records: unknown[] } | null>(null);
+  const [morePending, setMorePending] = useState(false);
   async function replay(item: DeliveryItem) { const reason = window.prompt("Replay reason (optional):", ""); if (reason === null) return; try { await requestApi(`/api/backend/deliveries/${item.id}/replay`, { method: "POST", body: JSON.stringify({ reason }) }); await refresh(); notify("success", "Replay queued as a new delivery."); } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not replay delivery."); } }
   async function showAttempts(item: DeliveryItem) { try { const records = await requestApi<unknown[]>(`/api/backend/deliveries/${item.id}/attempts`); setAttempts({ id: item.id, records }); } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not load attempts."); } }
+  async function loadMore() { setMorePending(true); try { await onLoadMore(); } catch (cause) { notify("error", cause instanceof Error ? cause.message : "Could not load more deliveries."); } finally { setMorePending(false); } }
   return <div className="data-page-content"><section className="surface-card table-card"><div className="table-overflow"><table><thead><tr><th>Event type</th><th>Destination</th><th>Status</th><th>Attempts</th><th>Created</th><th>Actions</th></tr></thead><tbody>
     {loading && <tr><td colSpan={6}>Loading deliveries…</td></tr>}{error && <tr><td colSpan={6} role="alert">{error.message}</td></tr>}
     {!loading && !error && feed?.data.map((item) => <tr key={item.id}><td><strong>{item.eventType}</strong><small>{item.eventId}</small></td><td>{item.destinationName}</td><td>{item.status}</td><td>{item.attemptCount}</td><td>{formatDate(item.createdAt)}</td><td><button className="row-action" type="button" onClick={() => showAttempts(item)}>Attempts</button> <button className="row-action" type="button" onClick={() => replay(item)}>Replay</button></td></tr>)}
     {!loading && !error && !feed?.data.length && <tr><td colSpan={6}>No deliveries have been created in this environment.</td></tr>}
-  </tbody></table></div></section>{feed?.has_more && <button type="button" className="button button-secondary" onClick={() => void onLoadMore()}>Load more deliveries</button>}{attempts && <section className="surface-card settings-card"><div className="settings-card-heading"><h2>Delivery attempts</h2><button className="row-action" type="button" onClick={() => setAttempts(null)}>Close</button></div><pre className="data-json-output">{JSON.stringify(attempts.records, null, 2)}</pre></section>}</div>;
+  </tbody></table></div></section>{feed?.has_more && <button type="button" className="button button-secondary" disabled={morePending} onClick={() => void loadMore()}>{morePending ? "Loading…" : "Load more deliveries"}</button>}{attempts && <section className="surface-card settings-card"><div className="settings-card-heading"><h2>Delivery attempts</h2><button className="row-action" type="button" onClick={() => setAttempts(null)}>Close</button></div><pre className="data-json-output">{JSON.stringify(attempts.records, null, 2)}</pre></section>}</div>;
 }
 

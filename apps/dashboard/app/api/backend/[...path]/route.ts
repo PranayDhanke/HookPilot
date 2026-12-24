@@ -75,9 +75,10 @@ async function handle(
   const destinationItem = /^destinations\/[0-9a-f-]{36}$/i.test(path) && ["GET", "PATCH", "DELETE"].includes(method);
   const destinationSubresource = /^destinations\/[0-9a-f-]{36}\/(test|subscriptions)$/.test(path) && ((path.endsWith("/test") && method === "POST") || (path.endsWith("/subscriptions") && ["GET", "PUT"].includes(method)));
   const eventCollection = path === "events" && method === "GET";
+  const dashboardEventPublish = path === "events/dashboard" && method === "POST";
   const eventTypes = path === "events/types" && method === "GET";
   const eventTypesResource = path === "event-types" && method === "GET";
-  const eventItem = /^events\/[0-9a-f-]{36}$/i.test(path) && method === "GET";
+  const eventItem = /^events\/[0-9a-f-]{36}$/i.test(path) && ["GET", "PATCH", "DELETE"].includes(method);
   const deliveryCollection = path === "deliveries" && method === "GET";
   const deliveryItem = /^deliveries\/[0-9a-f-]{36}$/i.test(path) && method === "GET";
   const deliveryAttempts = /^deliveries\/[0-9a-f-]{36}\/attempts$/i.test(path) && method === "GET";
@@ -92,7 +93,7 @@ async function handle(
       isKeyRevoke ||
       isEnvironmentChange ||
       workspaceCollection || workspaceItem || workspaceActive || environmentList ||
-      destinationCollection || destinationItem || destinationSubresource || eventCollection || eventTypes || eventTypesResource || eventItem || deliveryCollection || deliveryItem || deliveryAttempts || deliveryReplay
+      destinationCollection || destinationItem || destinationSubresource || eventCollection || dashboardEventPublish || eventTypes || eventTypesResource || eventItem || deliveryCollection || deliveryItem || deliveryAttempts || deliveryReplay
     )
   ) {
     return jsonError(
@@ -185,3 +186,5 @@ async function handle(
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
+export const PATCH = handle;
+export const DELETE = handle;

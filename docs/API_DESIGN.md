@@ -77,12 +77,15 @@ The active workspace is selected through the authenticated session/context. Do n
 | POST | `/api-keys` | Create key; return secret once |
 | POST | `/api-keys/{key_id}/revoke` | Revoke key |
 
+API key management requires an authenticated owner or admin. The key is created
+for the active environment from the authenticated Redis account context, so the
+request does not include an environment name or ID.
+
 Create request:
 
 ```json
 {
-  "name": "ShopNow development",
-  "environment": "development"
+  "name": "ShopNow integration"
 }
 ```
 
@@ -93,10 +96,10 @@ Response (secret shown only once):
   "data": {
     "id": "key_123",
     "name": "ShopNow development",
-    "prefix": "hp_test_ab12",
+    "prefix": "hp_test_ab12...",
     "secret": "hp_test_ab12...",
     "environment": "development",
-    "created_at": "2026-12-14T06:30:00Z"
+    "createdAt": "2026-12-14T06:30:00Z"
   }
 }
 ```
@@ -124,6 +127,10 @@ Create request:
   "event_types": ["order.created", "order.cancelled"]
 }
 ```
+
+The API accepts `event_types` on create and replaces the destination's
+subscriptions with that list. Subscription changes can also be read or replaced
+through the dedicated subscription endpoints below.
 
 Response:
 
@@ -154,6 +161,10 @@ Security requirements:
 | GET | `/event-types` | List event types used in workspace |
 | PUT | `/destinations/{destination_id}/subscriptions` | Replace destination subscriptions |
 | GET | `/destinations/{destination_id}/subscriptions` | Read subscriptions |
+
+`GET /event-types` lists the sorted event types observed or subscribed to in the
+active environment. New event types are created by publishing an event or
+subscribing a destination; there is no separate registry.
 
 Subscription request:
 
@@ -220,6 +231,8 @@ Use HTTP `202 Accepted` because delivery is asynchronous. The event ID is genera
 - Same key + different request hash: return `409 idempotency_key_reused`.
 - Define a documented retention window. Keep the key record at least as long as the supported producer retry window.
 - If no key is supplied, the request is treated as a new publish operation. Consider requiring the key for production environments.
+
+HookPilot currently retains idempotency records for 24 hours.
 
 ### Deliveries
 
@@ -366,5 +379,10 @@ Use stable cursor pagination ordered by `(created_at, id)`. Validate filters and
 - Store secrets as hashes or encrypted values as appropriate.
 - Never log API keys, signing secrets, or sensitive payload fields.
 - Use a consistent error middleware.
-- Use database transactions for event + delivery + outbox creation.
+- Use database transactions for event and delivery record creation.
 - Do not hold a database transaction open while making outbound HTTP requests.
+
+All successful API responses include `success` and `data` fields. Errors use an
+`error` object with `code`, `message`, and `request_id`; `x-request-id` is also
+returned as a response header. A publish or test request creates deliveries and
+delivery records transactionally. This API does not execute delivery; queued records require a separate delivery system.
