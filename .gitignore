@@ -1,0 +1,82 @@
+# ==========================================
+# Environment Variables & Secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# Node.js & TypeScript
+# ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Build & TypeScript outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Testing & Coverage
+coverage/
+.nyc_output/
+
+# ==========================================
+# Next.js
+# ==========================================
+.next/
+out/
+.swc/
+next-env.d.ts
+.vercel/
+
+# ==========================================
+# Drizzle ORM & Local Databases
+# ==========================================
+# Note: Do NOT ignore your drizzle/ migrations folder or meta/ snapshots!
+# Only ignore local SQLite files if used for local dev/testing:
+*.sqlite
+*.sqlite3
+*.db
+
+# ==========================================
+# Go (Golang)
+# ==========================================
+# Compiled binaries and libraries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/bin/
+/tmp/
+
+# Test binaries & coverage
+*.test
+*.out
+coverage.txt
+
+# Go workspace & vendor (uncomment vendor/ if not vendoring dependencies)
+go.work
+go.work.sum
+# vendor/
+
+# ==========================================
+# OS, Editors & Logs
+# ==========================================
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+*.swp
+*.swo
