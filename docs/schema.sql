@@ -123,6 +123,7 @@ CREATE TABLE deliveries (
     attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
     next_attempt_at TIMESTAMPTZ,
     last_attempt_at TIMESTAMPTZ,
+    processing_lease_until TIMESTAMPTZ,
     delivered_at TIMESTAMPTZ,
     last_error_code TEXT,
     last_error_message TEXT,
@@ -146,6 +147,10 @@ CREATE INDEX deliveries_destination_created_idx
 CREATE INDEX deliveries_due_retry_idx
     ON deliveries(next_attempt_at)
     WHERE status = 'retry_scheduled';
+
+CREATE INDEX deliveries_expired_processing_idx
+    ON deliveries(processing_lease_until)
+    WHERE status = 'processing';
 
 CREATE TABLE delivery_attempts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
