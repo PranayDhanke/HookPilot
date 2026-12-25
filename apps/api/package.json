@@ -8,6 +8,9 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "test": "node --import tsx --import ./tests/setup-env.mjs --test tests/unit/*.test.ts tests/integration/*.test.ts",
+    "test:load": "node --import tsx --import ./tests/setup-env.mjs --test tests/load/*.test.ts",
+    "test:types": "tsc --noEmit -p tsconfig.test.json",
     "db:generate": "drizzle-kit generate --config=src/config/drizzle.ts",
     "db:migrate": "tsx src/scripts/migrate.ts"
   },
