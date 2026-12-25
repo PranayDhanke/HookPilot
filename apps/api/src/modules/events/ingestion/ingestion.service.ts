@@ -19,6 +19,7 @@ export async function publishEvent(input: {
               .map(([key, child]) => [key, canonical(child)]),
           )
         : value;
+        
   const requestHash = createHash("sha256")
     .update(
       JSON.stringify(

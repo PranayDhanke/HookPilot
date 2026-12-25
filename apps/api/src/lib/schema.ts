@@ -215,6 +215,7 @@ export const deliveries = pgTable(
     attemptCount: integer("attempt_count").notNull().default(0),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    processingLeaseUntil: timestamp("processing_lease_until", { withTimezone: true }),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     lastErrorCode: text("last_error_code"),
     lastErrorMessage: text("last_error_message"),
@@ -257,6 +258,9 @@ export const deliveries = pgTable(
     index("deliveries_due_retry_idx")
       .on(table.nextAttemptAt)
       .where(sql`${table.status} = 'retry_scheduled'`),
+    index("deliveries_expired_processing_idx")
+      .on(table.processingLeaseUntil)
+      .where(sql`${table.status} = 'processing'`),
   ],
 );
 

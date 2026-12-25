@@ -29,6 +29,7 @@ export async function updateEventRecord(
       )
       .for("update")
       .limit(1);
+
     if (!event) return "not_found" as const;
     const related = await tx
       .select({

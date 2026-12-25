@@ -11,6 +11,7 @@ import {
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
+//to insert the event
 export async function insertEventAndDeliveries(input: {
   environmentId: string;
   eventType: string;
@@ -19,7 +20,9 @@ export async function insertEventAndDeliveries(input: {
   idempotencyKey?: string;
   requestHash: string;
 }) {
+  //db transition for acid transition
   return db.transaction(async (tx) => {
+    //removes an expired key,
     if (input.idempotencyKey) {
       await tx
         .delete(idempotencyKeys)
@@ -30,6 +33,7 @@ export async function insertEventAndDeliveries(input: {
             lt(idempotencyKeys.expiresAt, new Date()),
           ),
         );
+      //claim the incoming key for this environment.
       const [claimed] = await tx
         .insert(idempotencyKeys)
         .values({
@@ -40,6 +44,8 @@ export async function insertEventAndDeliveries(input: {
         })
         .onConflictDoNothing()
         .returning({ id: idempotencyKeys.id });
+
+      //If the key already exists with the same request hash and a saved response
       if (!claimed) {
         const [previous] = await tx
           .select({
@@ -74,6 +80,7 @@ export async function insertEventAndDeliveries(input: {
       }
     }
 
+    //Insert the event
     const [event] = await tx
       .insert(events)
       .values({
@@ -96,6 +103,7 @@ export async function insertEventAndDeliveries(input: {
       return { kind: "insert_failed" as const };
     }
 
+    //Find matching destinations
     const targets = await tx
       .select({ id: destinations.id })
       .from(destinations)
@@ -111,6 +119,8 @@ export async function insertEventAndDeliveries(input: {
           isNull(destinations.deletedAt),
         ),
       );
+
+    //inserts a delivery
     let deliveryCount = 0;
     for (const target of targets) {
       const [delivery] = await tx
@@ -122,6 +132,8 @@ export async function insertEventAndDeliveries(input: {
         })
         .returning({ id: deliveries.id });
       if (!delivery) continue;
+
+      //inserts a delivery in outbox
       await tx.insert(outboxEvents).values({
         environmentId: input.environmentId,
         eventId: event.id,
@@ -132,6 +144,7 @@ export async function insertEventAndDeliveries(input: {
       deliveryCount += 1;
     }
 
+    //saves the generated event ID and response against that key
     const response = {
       event_id: event.id,
       status: "accepted",
@@ -139,6 +152,7 @@ export async function insertEventAndDeliveries(input: {
       duplicate: false,
       created_at: event.createdAt.toISOString(),
     };
+
     if (input.idempotencyKey)
       await tx
         .update(idempotencyKeys)
@@ -149,6 +163,7 @@ export async function insertEventAndDeliveries(input: {
             eq(idempotencyKeys.idempotencyKey, input.idempotencyKey),
           ),
         );
+
     return { kind: "created" as const, response };
   });
 }
