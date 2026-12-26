@@ -19,8 +19,9 @@ type Config struct {
 
 // AppConfig holds general worker runtime settings
 type AppConfig struct {
-	Env      string `env:"NODE_ENV" envDefault:"production"`
-	WorkerID string `env:"WORKER_ID" envDefault:"worker-1"`
+	Env         string `env:"NODE_ENV" envDefault:"production"`
+	WorkerID    string `env:"WORKER_ID" envDefault:"worker-1"`
+	MetricsAddr string `env:"WORKER_METRICS_ADDR" envDefault:":9091"`
 }
 
 // PostgresConfig holds database connection settings

@@ -74,7 +74,13 @@ func (w *Worker) finishAttempt(ctx context.Context, id string, number int, start
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-
+	result := "permanently_failed"
+	if code == "" {
+		result = "delivered"
+	} else if retryable && number < 5 {
+		result = "retry_scheduled"
+	}
+	w.metrics.recordAttempt(outcome, result, time.Since(started).Seconds())
 	return nil
 }
 

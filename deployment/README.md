@@ -1,6 +1,6 @@
 # Docker deployment
 
-This Compose stack builds the API, Go delivery worker, and dashboard from Alpine-based multi-stage images. Nginx serves the dashboard and forwards `/api/` and `/metrics` to the API. Prometheus scrapes the API internally; Grafana loads the existing HookPilot dashboard and provisioned Prometheus data source. PostgreSQL and Redis stay on the private Compose network and persist data in named volumes.
+This Compose stack builds the API, Go delivery worker, and dashboard from Alpine-based multi-stage images. Nginx serves the dashboard and forwards `/api/` and `/metrics` to the API. Prometheus scrapes both the API and worker internally; worker metrics are exposed at `http://worker:9091/metrics` on the Compose network. Grafana loads the existing HookPilot dashboard and provisioned Prometheus data source. PostgreSQL and Redis stay on the private Compose network and persist data in named volumes.
 
 ## Start
 

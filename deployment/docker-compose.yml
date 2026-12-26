@@ -77,6 +77,7 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: development
+      WORKER_METRICS_ADDR: :9091
       POSTGRES_URI: postgresql://${POSTGRES_USER:-hookpilot}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deployment/.env}@postgres:5432/${POSTGRES_DB:-hookpilot}
       REDIS_URL: redis://redis:6379
       HMAC_SECRET: ${HMAC_SECRET:?Set HMAC_SECRET in deployment/.env}

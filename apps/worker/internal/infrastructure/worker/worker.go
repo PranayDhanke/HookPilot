@@ -14,14 +14,15 @@ import (
 )
 
 type Worker struct {
-	cfg    config.Config
-	db     *pgxpool.Pool
-	redis  *redis.Client
-	logger *slog.Logger
+	cfg     config.Config
+	db      *pgxpool.Pool
+	redis   *redis.Client
+	logger  *slog.Logger
+	metrics *workerMetrics
 }
 
 func New(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client, logger *slog.Logger) *Worker {
-	return &Worker{cfg: *cfg, db: db, redis: redisClient, logger: logger}
+	return &Worker{cfg: *cfg, db: db, redis: redisClient, logger: logger, metrics: newWorkerMetrics()}
 }
 
 func (w *Worker) Run(ctx context.Context) error {
@@ -31,6 +32,7 @@ func (w *Worker) Run(ctx context.Context) error {
 
 	go w.runRelay(ctx)
 	go w.runRetryScheduler(ctx)
+	go w.runMetricsServer(ctx)
 	w.runConsumer(ctx)
 
 	return nil
@@ -95,10 +97,16 @@ func (w *Worker) relayBatch(ctx context.Context) (int, error) {
 			&redis.XAddArgs{Stream: stream, Values: map[string]any{"outbox_id": i.id,
 				"delivery_id":  i.deliveryID,
 				"message_type": i.typ}}).Err(); err != nil {
+			w.metrics.recordOutboxPublishError()
 			_, _ = w.db.Exec(ctx, queries.DelayOutbox, i.id, retryDelay(1).Milliseconds())
 			w.logger.Error("publish outbox failed", "outbox_id", i.id, "error", err)
 			continue
 		}
+		streamLabel := "deliveries"
+		if i.typ == "delivery.dlq" {
+			streamLabel = "dead_letter"
+		}
+		w.metrics.recordOutboxPublished(streamLabel)
 
 		if _, err := w.db.Exec(ctx, queries.MarkOutboxPublished, i.id); err != nil {
 			w.logger.Error("mark outbox published failed", "outbox_id", i.id, "error", err)
