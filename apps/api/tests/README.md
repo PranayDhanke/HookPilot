@@ -10,13 +10,27 @@ Type-check the test files with `npm run test:types`.
 
 The test runner supplies local-only placeholder configuration when variables are unset. The HTTP integration checks cover the Express stack and API-key rejection without connecting to PostgreSQL or Redis.
 
-Run the event-ingestion load test against a dedicated test environment:
+Run the event-ingestion load test against a dedicated test environment. First create or copy a real API key for a disposable HookPilot environment from the dashboard. `hp_test_example` is not a working key. The API's normal limiter allows 200 requests per IP every 15 minutes; start the API in `load-test` mode to skip that limiter while you benchmark.
 
 ```sh
-LOAD_API_URL=http://localhost:3000 LOAD_API_KEY=hp_test_example npm run test:load
+NODE_ENV=load-test npm run dev
 ```
 
-`LOAD_REQUESTS` defaults to 200 and `LOAD_CONCURRENCY` defaults to 10. The test creates real events in the target environment, so use a disposable development environment. Only HTTP 202 is counted as a successful new publish.
+For the deployment Compose API, set `NODE_ENV=load-test` in `deployment/.env`, then recreate the API container:
+
+```sh
+docker compose --env-file deployment/.env -f deployment/docker-compose.yml up -d --force-recreate api
+```
+
+Run the load test from `apps/api` in a second terminal:
+
+```sh
+LOAD_API_URL=http://localhost LOAD_API_KEY='YOUR_REAL_API_KEY' LOAD_REQUESTS=20 LOAD_CONCURRENCY=2 npm run test:load
+```
+
+With the deployment Compose stack, Nginx exposes the API at `http://localhost` (or `http://localhost:<HTTP_PORT>` if `HTTP_PORT` was changed). If you run the API directly, use `LOAD_API_URL=http://localhost:3000`. Install dependencies first with `npm ci` if needed. Restore `NODE_ENV=development` and recreate the API when the benchmark is finished; do not disable rate limiting in a shared or production environment.
+
+`LOAD_REQUESTS` defaults to 200 and `LOAD_CONCURRENCY` defaults to 10. Start with a small request count to confirm the URL and key, then increase the load. The test creates real events in the target environment, so use a disposable development environment. Only HTTP 202 is counted as a successful new publish.
 
 Run the full Node-to-Go delivery path against disposable PostgreSQL and Redis containers:
 

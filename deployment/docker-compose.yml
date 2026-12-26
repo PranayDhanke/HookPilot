@@ -37,7 +37,7 @@ services:
     restart: "no"
     command: ["node", "dist/scripts/migrate.js"]
     environment: &app_environment
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       CLIENT_URL: ${CLIENT_URL:-http://localhost}
       POSTGRES_URI: postgresql://${POSTGRES_USER:-hookpilot}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deployment/.env}@postgres:5432/${POSTGRES_DB:-hookpilot}

@@ -1,19 +1,19 @@
 {
   "uid": "hookpilot-overview",
-  "title": "HookPilot API overview",
-  "tags": ["hookpilot", "api"],
+  "title": "HookPilot service overview",
+  "tags": ["hookpilot", "api", "worker"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "15s",
   "panels": [
     {
       "id": 1,
-      "title": "HTTP requests per second",
+      "title": "Cumulative HTTP requests",
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 },
-      "targets": [{ "expr": "sum by (status) (rate(hookpilot_http_requests_total[5m]))", "legendFormat": "{{status}}", "refId": "A" }]
+      "targets": [{ "expr": "sum by (status) (hookpilot_http_requests_total)", "legendFormat": "{{status}}", "refId": "A" }]
     },
     {
       "id": 2,
@@ -21,7 +21,7 @@
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 },
-      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(hookpilot_http_request_duration_seconds_bucket[5m])))", "legendFormat": "p95", "refId": "A" }]
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (hookpilot_http_request_duration_seconds_bucket))", "legendFormat": "p95", "refId": "A" }]
     },
     {
       "id": 3,
@@ -30,6 +30,38 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 6, "w": 12, "x": 0, "y": 9 },
       "targets": [{ "expr": "sum by (status) (hookpilot_http_requests_total)", "legendFormat": "{{status}}", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "title": "Cumulative worker delivery attempts",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 15 },
+      "targets": [{ "expr": "sum by (outcome) (hookpilot_worker_delivery_attempts_total)", "legendFormat": "{{outcome}}", "refId": "A" }]
+    },
+    {
+      "id": 5,
+      "title": "Worker delivery latency (p95)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 15 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (hookpilot_worker_delivery_duration_seconds_bucket))", "legendFormat": "p95", "refId": "A" }]
+    },
+    {
+      "id": 6,
+      "title": "Worker delivery results",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 24 },
+      "targets": [{ "expr": "sum by (result) (hookpilot_worker_deliveries_total)", "legendFormat": "{{result}}", "refId": "A" }]
+    },
+    {
+      "id": 7,
+      "title": "Worker outbox publishes",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 24 },
+      "targets": [{ "expr": "sum by (stream) (hookpilot_worker_outbox_published_total)", "legendFormat": "{{stream}}", "refId": "A" }]
     }
   ]
 }
