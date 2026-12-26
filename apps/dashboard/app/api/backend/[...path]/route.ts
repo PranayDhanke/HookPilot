@@ -4,6 +4,7 @@ import {
   getDashboardSession,
   sessionCookieNames,
 } from "@/lib/session";
+import { hasTrustedRequestOrigin } from "@/lib/request-origin";
 
 const API_BASE = (
   process.env.HOOKPILOT_API_URL || "http://localhost:3000"
@@ -103,8 +104,7 @@ async function handle(
   }
 
   if (!["GET", "HEAD"].includes(method)) {
-    const origin = request.headers.get("origin");
-    if (!origin || origin !== new URL(request.url).origin)
+    if (!hasTrustedRequestOrigin(request))
       return jsonError("Request origin could not be verified.", 403);
   }
 

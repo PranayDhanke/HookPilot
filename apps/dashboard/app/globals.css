@@ -675,6 +675,8 @@ tbody tr:hover td { background: color-mix(in srgb, var(--surface-muted) 55%, tra
 }
 .event-type-options legend { padding: 0 6px; color: var(--ink); font-size: 13px; font-weight: 600; }
 .event-type-options legend:empty { display: none; }
+.event-type-entry { display: flex; flex: 1 1 100%; gap: 8px; align-items: center; }
+.event-type-entry input { flex: 1; min-width: 0; }
 .check-option {
   display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px;
   border: 1px solid var(--border); border-radius: 99px; background: var(--surface-muted);

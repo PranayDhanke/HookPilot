@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sessionCookieNames } from '@/lib/session'
+import { hasTrustedRequestOrigin } from '@/lib/request-origin'
 
 export async function DELETE(request: NextRequest) {
-  const origin = request.headers.get('origin')
-  if (!origin || origin !== new URL(request.url).origin) {
+  if (!hasTrustedRequestOrigin(request)) {
     return NextResponse.json({ success: false, message: 'Request origin could not be verified.' }, { status: 403 })
   }
 

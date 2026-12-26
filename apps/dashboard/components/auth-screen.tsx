@@ -4,7 +4,11 @@ import { useState, type FormEvent } from 'react'
 import { ArrowUpRight, Check, Eye, EyeOff, LockKeyhole, Webhook } from 'lucide-react'
 
 type AuthScreenProps = { onAuthenticated: () => void }
-type ApiEnvelope = { success?: boolean; message?: string; errors?: Record<string, string[]> }
+type ApiEnvelope = {
+  success?: boolean
+  message?: string
+  errors?: Record<string, string[]>
+}
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login')

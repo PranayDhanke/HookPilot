@@ -413,6 +413,7 @@ function DestinationFormDialog({
   const [url, setUrl] = useState(item?.url ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
   const [selectedEventTypes, setSelectedEventTypes] = useState<string[]>([]);
+  const [eventTypeInput, setEventTypeInput] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -420,6 +421,17 @@ function DestinationFormDialog({
     setSelectedEventTypes((current) =>
       current.includes(eventType) ? current.filter((value) => value !== eventType) : [...current, eventType],
     );
+  }
+
+  function addEventType() {
+    const eventType = eventTypeInput.trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(eventType)) {
+      setError("Use up to 200 letters, numbers, dots, underscores, or dashes, starting with a letter or number.");
+      return;
+    }
+    setSelectedEventTypes((current) => current.includes(eventType) ? current : [...current, eventType]);
+    setEventTypeInput("");
+    setError("");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -538,11 +550,24 @@ function DestinationFormDialog({
                 Could not load event types: {eventTypesError.message}
               </p>
             )}
-            {!eventTypesLoading && !eventTypesError && eventTypes.length === 0 && (
-              <p className="fieldset-note">
-                No event types exist yet. Publish an event first, then subscribe this destination to it.
-              </p>
-            )}
+            <div className="event-type-entry">
+              <input
+                aria-label="Add event type subscription"
+                maxLength={200}
+                value={eventTypeInput}
+                onChange={(event) => setEventTypeInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addEventType();
+                  }
+                }}
+                placeholder="e.g. simulation.ping"
+              />
+              <button type="button" className="button button-secondary" onClick={addEventType}>
+                Add event type
+              </button>
+            </div>
             {!eventTypesLoading &&
               !eventTypesError &&
               eventTypes.map((eventType) => (
@@ -603,6 +628,7 @@ function SubscriptionsDialog({
   const [selected, setSelected] = useState<string[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [eventTypeInput, setEventTypeInput] = useState("");
   const current = selected ?? data?.event_types ?? [];
 
   function toggle(eventType: string) {
@@ -610,6 +636,20 @@ function SubscriptionsDialog({
       const base = previous ?? data?.event_types ?? [];
       return base.includes(eventType) ? base.filter((value) => value !== eventType) : [...base, eventType];
     });
+  }
+
+  function addEventType() {
+    const eventType = eventTypeInput.trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(eventType)) {
+      setError("Use up to 200 letters, numbers, dots, underscores, or dashes, starting with a letter or number.");
+      return;
+    }
+    setSelected((previous) => {
+      const base = previous ?? data?.event_types ?? [];
+      return base.includes(eventType) ? base : [...base, eventType];
+    });
+    setEventTypeInput("");
+    setError("");
   }
 
   async function save() {
@@ -658,11 +698,26 @@ function SubscriptionsDialog({
               Could not load event types: {eventTypesError.message}
             </p>
           )}
-          {!isLoading &&
-            !eventTypesLoading &&
-            !eventTypesError &&
-            !loadError &&
-            eventTypes.length === 0 && <p className="fieldset-note">No event types exist to subscribe to yet.</p>}
+          {!isLoading && !loadError && (
+            <div className="event-type-entry">
+              <input
+                aria-label="Add event type subscription"
+                maxLength={200}
+                value={eventTypeInput}
+                onChange={(event) => setEventTypeInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addEventType();
+                  }
+                }}
+                placeholder="e.g. simulation.ping"
+              />
+              <button type="button" className="button button-secondary" onClick={addEventType}>
+                Add event type
+              </button>
+            </div>
+          )}
           {!isLoading &&
             !loadError &&
             eventTypes.map((eventType) => (
