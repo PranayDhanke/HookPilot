@@ -6,11 +6,7 @@ Screenshots and recordings belong in [`docs/media/`](media/). Click an image lin
 
 Record event submission, webhook delivery, and the resulting delivery status. Add the recording here:
 
-<video width="640" height="360" controls poster="thumbnail.jpg">
-  <source src="./media/demo.mp4" type="video/mp4">
-  <source src="video.webm" type="video/webm">
-  Your browser does not support the video tag.
-</video>
+- [recorded video](./media/demo.mp4)
 
 ## Tests
 
