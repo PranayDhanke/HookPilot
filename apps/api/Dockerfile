@@ -20,6 +20,7 @@ RUN apk add --no-cache libstdc++ \
     && chown node:node /app
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node drizzle ./drizzle
 COPY --chown=node:node package.json ./package.json
 USER node
 EXPOSE 3000

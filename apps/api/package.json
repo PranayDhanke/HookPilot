@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc && esbuild src/server.ts src/scripts/migrate.ts --bundle --platform=node --packages=external --format=esm --outbase=src --outdir=dist",
     "start": "node dist/server.js",
     "test": "node --import tsx --import ./tests/setup-env.mjs --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "test:load": "node --import tsx --import ./tests/setup-env.mjs --test tests/load/*.test.ts",
@@ -25,6 +25,7 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "pino-pretty": "^13.2.0",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2"
