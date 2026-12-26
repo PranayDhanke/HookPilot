@@ -7,6 +7,7 @@ Screenshots and recordings belong in [`docs/media/`](media/). Click an image lin
 Record event submission, webhook delivery, and the resulting delivery status. Add the recording here:
 
 - [recorded video](./media/demo.mp4)
+- [through drive](https://drive.google.com/file/d/1hxHBQrm9T_ik7NmV9c47Hr1xAoQmds27/view?usp=sharing)
 
 ## Tests
 
